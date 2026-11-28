@@ -84,6 +84,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   IAnalyze showed: only Claude made full use of the archive, and the
   short prompt is the fallback for the other AIs. The name links to
   <https://claude.ai/>.
+- An nginx configuration, `deploy/nginx/ianalyze-web.conf`, with the
+  same headers and the same content security policy as the Apache one.
+- The documentation: `README.md`, with screenshots of the three views,
+  and `docs/TECHNICAL.md`.
 - The page and the entry points read by GET also answer HEAD, which
   probes and `curl -I` send.
 - A refused or failed request is forgotten by the server as soon as the

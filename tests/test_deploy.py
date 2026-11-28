@@ -15,6 +15,7 @@ APACHE = (DEPLOY / "apache2" / "ianalyze-web.conf").read_text(encoding="utf-8")
 UNIT = (DEPLOY / "systemd" / "ianalyze-web.service").read_text(
     encoding="utf-8"
 )
+NGINX = (DEPLOY / "nginx" / "ianalyze-web.conf").read_text(encoding="utf-8")
 INSTALL = (DEPLOY / "INSTALL.md").read_text(encoding="utf-8")
 SETTINGS = DEPLOY / "ianalyze-web.ini"
 
@@ -127,6 +128,78 @@ class Apache(unittest.TestCase):
     def test_no_listing_no_htaccess(self) -> None:
         self.assertIn("Options -Indexes", APACHE)
         self.assertIn("AllowOverride None", APACHE)
+
+
+class Nginx(unittest.TestCase):
+    def test_same_policy_as_apache(self) -> None:
+        apache = re.findall(
+            r'Header always set Content-Security-Policy "([^"]+)"', APACHE
+        )
+        nginx = re.findall(r'~\^/ianalyze-web\(/\|\$\) "([^"]+)";', NGINX)
+        self.assertEqual(len(nginx), 1)
+        self.assertEqual(nginx, apache)
+
+    def test_same_headers_as_apache(self) -> None:
+        for name, value in (
+            ("X-Content-Type-Options", "nosniff"),
+            ("X-Frame-Options", "DENY"),
+            ("Referrer-Policy", "no-referrer"),
+        ):
+            self.assertIn('Header always set %s "%s"' % (name, value), APACHE)
+            self.assertIn('add_header %s "%s" always;' % (name, value), NGINX)
+
+    def test_only_www_is_served(self) -> None:
+        self.assertIn("alias /opt/ianalyze-web/app/www/;", NGINX)
+        self.assertRegex(
+            NGINX, r"location \^~ /ianalyze-web/lib/ \{\s+deny all;"
+        )
+        # Every path of the repository named there is under www/.
+        for path in re.findall(r"/opt/ianalyze-web/app/(\S*?)[;$/ ]", NGINX):
+            self.assertEqual(path.split("/")[0], "www", path)
+
+
+class Documents(unittest.TestCase):
+    """The documents only point at what exists."""
+
+    FILES = ("README.md", "docs/TECHNICAL.md", "deploy/INSTALL.md")
+
+    def test_relative_links_lead_somewhere(self) -> None:
+        root = TESTS.parent
+        for name in self.FILES:
+            text = (root / name).read_text(encoding="utf-8")
+            for target in re.findall(r"\]\(([^)#][^)]*)\)", text):
+                if target.startswith(("http://", "https://")):
+                    continue
+                with self.subTest(document=name, target=target):
+                    path = (root / name).parent / target.split("#")[0]
+                    self.assertTrue(path.exists(), path)
+
+    def test_anchors_of_the_contents_exist(self) -> None:
+        root = TESTS.parent
+        for name in self.FILES:
+            text = (root / name).read_text(encoding="utf-8")
+            anchors = set()
+            for title in re.findall(r"^#+ (.+)$", text, re.MULTILINE):
+                slug = re.sub(r"[^a-z0-9 -]", "", title.lower())
+                anchors.add(slug.replace(" ", "-"))
+            for anchor in re.findall(r"\]\(#([^)]+)\)", text):
+                with self.subTest(document=name, anchor=anchor):
+                    self.assertIn(anchor, anchors)
+
+    def test_readme_shows_the_three_views(self) -> None:
+        text = (TESTS.parent / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            re.findall(r"!\[[^\]]*\]\((docs/images/[^)]+)\)", text),
+            [
+                "docs/images/form.png",
+                "docs/images/wait.png",
+                "docs/images/result.png",
+            ],
+        )
+
+    def test_install_covers_both_web_servers(self) -> None:
+        self.assertIn("a2enconf ianalyze-web", INSTALL)
+        self.assertIn("nginx -t && systemctl reload nginx", INSTALL)
 
 
 class Install(unittest.TestCase):

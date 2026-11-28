@@ -1,6 +1,7 @@
 # Installing ianalyze-web
 
-For a Debian 13 (Trixie) server that already runs Apache with php-fpm.
+For a Debian 13 (Trixie) server that already runs Apache, or nginx, with
+php-fpm.
 Everything is done as root. This is the installation only: the
 documentation of the project comes with its first release.
 
@@ -14,7 +15,8 @@ Where things live:
 | the catalog of openings | `/var/lib/ianalyze-web/` |
 | the exchange directory | `/run/ianalyze-web/`, made by systemd |
 
-Apache only serves `/opt/ianalyze-web/app/www`, under `/ianalyze-web`.
+The web server only serves `/opt/ianalyze-web/app/www`, under
+`/ianalyze-web`.
 
 ## 1. Packages
 
@@ -138,6 +140,27 @@ a2enconf ianalyze-web
 
 ```bash
 apache2ctl configtest && systemctl reload apache2
+```
+
+### With nginx instead
+
+[nginx/ianalyze-web.conf](nginx/ianalyze-web.conf) is a whole server
+block, to be adapted: on a server that already has its own, move the
+`map` into the `http` block, and the `add_header` lines and the three
+locations into the existing `server` block. The user of nginx, `www-data`
+on Debian, is the one that joins the group in step 6, if php-fpm runs
+under another one.
+
+```bash
+cp /opt/ianalyze-web/app/deploy/nginx/ianalyze-web.conf /etc/nginx/sites-available/
+```
+
+```bash
+ln -s /etc/nginx/sites-available/ianalyze-web.conf /etc/nginx/sites-enabled/
+```
+
+```bash
+nginx -t && systemctl reload nginx
 ```
 
 ## 9. Checks

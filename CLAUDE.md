@@ -14,7 +14,8 @@ téléchargement, ni si le joueur est parti sans attendre.
 
 Fichiers : `ianalyze_web/` (le paquet Python), `ianalyze_web/templates/`
 (les deux modèles de prompt), `www/` (le front PHP, seul dossier servi),
-`deploy/` (conf Apache, unité systemd, conf d'exemple, INSTALL.md),
+`deploy/` (conf Apache et nginx, unité systemd, conf d'exemple,
+INSTALL.md), `docs/` (TECHNICAL.md, images/), README.md,
 `tests/` (la suite, unittest), CHANGELOG.md,
 pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 
@@ -51,7 +52,8 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
    chess.js, progression : fait.
 5. Conf Apache dérivée de staunton.conf, unité systemd, durcissement :
    fait, en service sur chess.deuza.net depuis le 28 novembre 2026.
-6. Essais sur chess.deuza.net, puis la documentation.
+6. Essais sur chess.deuza.net, puis la documentation : README et
+   docs/TECHNICAL.md écrits ; essais longs encore à faire.
 
 ## Front PHP (`www/`)
 
@@ -198,6 +200,35 @@ Tout répond en JSON sans cache, sauf le zip.
 - Les points d'entrée en GET acceptent aussi HEAD : `curl -I` et les
   sondes de supervision l'envoient. Défaut vu à l'installation, où la
   page répondait 405 au contrôle par `curl -sI`.
+
+## Documentation
+
+- README.md : le strict nécessaire pour utiliser et installer, sur le
+  plan de celui d'IAnalyze, avec la signature de l'auteur (badges en
+  tête, licences et coeur en pied) et les trois captures de
+  `docs/images/` (form, wait, result). Le reste va dans des fichiers à
+  part : `docs/TECHNICAL.md` (fonctionnement, échange, durcissement,
+  tests, reprise du code) et `deploy/INSTALL.md` (installation).
+- En anglais seulement, pas de version `.fr.md` : tout le dépôt est en
+  anglais.
+- Les captures viennent de `IANALYZE_WEB_SCREENSHOTS`, allégées par
+  `pngquant --quality=70-95 --strip`. À refaire dès que la page change.
+- `tests/test_deploy.py` tient la doc honnête : liens relatifs et
+  ancres existants, trois captures citées, les deux serveurs web dans
+  INSTALL.md.
+- Conf nginx : écrite à la demande de l'utilisateur, qui ne connaît pas
+  assez nginx pour la rédiger. Essayée le 28 novembre 2026 dans le bac à
+  sable (nginx 1.24.0, php-fpm 8.3) : en-têtes, refus, puis cinq
+  scénarios navigateur de bout en bout. Pas essayée sur nginx 1.26 de
+  Trixie. Sa CSP doit rester celle de la conf Apache, un test le
+  vérifie.
+- Vérifié le 28 novembre 2026 : `verify-analysis.py` d'IAnalyze 5.0.1
+  lit telle quelle une archive produite par chess.deuza.net. Le README
+  le dit.
+- chess.js porte sa licence BSD-2-Clause dans son code (ligne 1236) :
+  le dépôt n'est donc pas "tout en CC0", le README le dit.
+- mdl n'est pas installé dans le bac à sable : les documents ne sont pas
+  passés dedans.
 
 ## Dossier d'échange
 
