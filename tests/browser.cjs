@@ -90,25 +90,28 @@ const scenarios = {
         assert.equal(await page.textContent('#result-message'), 'Prompt copied.');
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()), prompt);
 
+        // The page has taken the archive, and the server has erased
+        // everything: the result only exists here.
+        await page.locator('#download:has-text("Save the archive")').waitFor();
+        const id = prompt.match(/analysis-game-\d{8}-\d{6}/)[0];
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('ianalyze-web.job')), null);
+        assert.match(await page.getAttribute('#download', 'href'), /^blob:/);
         const [download] = await Promise.all([
             page.waitForEvent('download'),
             page.click('#download')
         ]);
-        assert.match(download.suggestedFilename(), /^analysis-game-\d{8}-\d{6}\.zip$/);
+        assert.equal(download.suggestedFilename(), id + '.zip');
         assert.equal(await download.failure(), null);
+        const saved = require('node:fs').readFileSync(await download.path());
+        assert.equal(saved.subarray(0, 2).toString('latin1'), 'PK');
+        assert.equal(await page.locator('#release').count(), 0);
 
-        const id = await page.evaluate(() => sessionStorage.getItem('ianalyze-web.job'));
-        assert.match(id, /^[0-9a-f]{32}$/);
-        await page.click('#release');
+        // A reload asks nothing of the server, and the game is gone.
+        page.once('dialog', (dialog) => dialog.accept());
+        await page.click('#another');
         await page.locator('#form').waitFor({ state: 'visible' });
-        assert.equal(await page.evaluate(() => sessionStorage.getItem('ianalyze-web.job')), null);
-        // The game is still in the form, for another route for example.
+        assert.equal(await visible(page, '#result'), false);
         assert.equal(await page.inputValue('#pgn'), GAME);
-        // The server has erased the result.
-        await page.waitForFunction(async (job) => {
-            const answer = await fetch('status.php?id=' + job);
-            return answer.status === 404;
-        }, id, { timeout: 15000 });
     },
 
     /* Prompt route: nothing to download. */
@@ -121,6 +124,16 @@ const scenarios = {
         assert.equal(await visible(page, '#download'), false);
         assert.match(await page.inputValue('#prompt'), /1\. e4 e5 2\. Nf3 Nc6/);
         assert.match(await page.textContent('#result-how'), /no attachment is needed/);
+        // Nothing left on the server, and nothing to ask it after a reload.
+        await page.waitForFunction(
+            () => sessionStorage.getItem('ianalyze-web.job') === null
+        );
+        // Leaving with the result asks for a confirmation.
+        let asked = 0;
+        page.on('dialog', (dialog) => { asked += 1; dialog.accept(); });
+        await page.reload();
+        assert.equal(asked, 1);
+        assert.equal(await visible(page, '#form'), true);
         await shot(page, '5-result-prompt');
     },
 
@@ -264,6 +277,13 @@ const scenarios = {
         await untilResult(page);
         await page.click('#copy');
         await page.locator('#result-message.success').waitFor();
+        // The archive held by the page is saved under the policy too.
+        await page.locator('#download:has-text("Save the archive")').waitFor();
+        const [download] = await Promise.all([
+            page.waitForEvent('download'),
+            page.click('#download')
+        ]);
+        assert.equal(await download.failure(), null);
         assert.deepEqual(refused, []);
     }
 };

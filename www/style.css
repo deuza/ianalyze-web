@@ -241,6 +241,12 @@ textarea {
 .btn:hover    { filter: brightness(1.08); }
 .btn:disabled { opacity: 0.5; cursor: default; }
 
+/* A link that has nothing to give yet: the archive is on its way. */
+.btn-waiting {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
 .btn-info    { background: var(--info); }
 .btn-success { background: var(--success); }
 .btn-danger  { background: var(--danger); }

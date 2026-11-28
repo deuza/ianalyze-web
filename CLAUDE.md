@@ -83,6 +83,24 @@ Tout répond en JSON sans cache, sauf le zip.
   'self'; connect-src 'self'; form-action 'self'`, sans `img-src` ni
   `style-src-attr`, que Staunton n'ouvre que pour chessboard.js. Un
   test navigateur joue la page sous cette politique.
+- Rien n'attend sur le serveur une fois l'analyse finie (demande de
+  l'utilisateur, pas de bouton d'effacement) : à `done`, la page prend
+  le prompt, télécharge le zip en mémoire (lien `blob:`), puis appelle
+  `release.php` d'elle-même et oublie l'identifiant. Le résultat
+  n'existe plus que dans la page, qui le dit et demande confirmation
+  avant d'être fermée ou rechargée. Si le zip ne peut pas être pris, le
+  lien retombe sur `download.php` et `result_ttl` efface.
+- Qui fait foi sur le PGN : le serveur, jamais chess.js, qu'un curl
+  contourne. python-chess laisse passer un coup illégal sans rien dire,
+  mais le coeur ne s'y fie pas : `check_lexicon` passe avant lui, et
+  `load_game` refuse la partie dès que `game.errors` n'est pas vide.
+  chess.js, lui, refuse des parties valides que le coeur lit (essai du
+  28 novembre 2026 sur les parties d'IAnalyze : commented-game,
+  game-chess-mail, game-lucas-chess et test.pgn refusées, et
+  position.pgn acceptée alors que le coeur la refuse) : il reste un
+  confort, son refus n'empêche pas l'envoi.
+- Le coeur en émoji du pied de page est la marque de l'auteur : il
+  reste.
 - Pas d'échiquier (choix de l'utilisateur) : chess.js résume le PGN
   collé ("Blancs - Noirs, résultat, N coups") et dit quelles questions
   restent ouvertes. Camp, noms et cadence de la partie ne s'affichent

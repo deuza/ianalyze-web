@@ -67,6 +67,8 @@ class Browser(FrontCase):
 
     def test_prompt_route(self) -> None:
         self.play("prompt")
+        # The page had the server erase the result, without a button.
+        self.assertEqual(self.leftovers(), [])
 
     def test_refused_game(self) -> None:
         self.play("refused")

@@ -214,14 +214,15 @@ header('X-Content-Type-Options: nosniff');
             <textarea id="prompt" rows="16" readonly spellcheck="false"></textarea>
             <div class="toolbar">
                 <button type="button" id="copy" class="btn btn-info">Copy the prompt</button>
-                <a id="download" class="btn btn-success" href="download.php" download hidden>Download the archive</a>
-                <button type="button" id="release" class="btn btn-danger">Done, erase from the server</button>
+                <a id="download" class="btn btn-success" download hidden>Save the archive</a>
+                <button type="button" id="another" class="btn btn-neutral">Analyze another game</button>
             </div>
             <p class="message" id="result-message" role="status"></p>
         </section>
-        <p class="hint">
-            The result is kept for a quarter of an hour, then erased by
-            itself. Nothing else of your game stays on the server.
+        <p class="warning">
+            Your result is no longer on the server: it only exists in
+            this page. Copy the prompt and save the archive before you
+            close or reload it.
         </p>
     </div>
 </div>

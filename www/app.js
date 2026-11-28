@@ -6,6 +6,10 @@
  * status.php gives the state of the analysis, download.php serves the
  * archive, release.php tells the server that the result is fetched.
  *
+ * Nothing waits on the server once an analysis is done: the page takes
+ * the prompt and the archive at once, then has the server erase them.
+ * From then on the result only exists in this page.
+ *
  * Asking for the state is also what keeps the analysis alive: the
  * server stops and erases an analysis whose page gives no news.
  *
@@ -45,6 +49,12 @@
     var job = null;
     var pollTimer = null;
     var pgnTimer = null;
+
+    /** The archive held by the page, as an object URL; null without one. */
+    var archiveUrl = null;
+
+    /** True while the page holds a result that the player has not taken. */
+    var resultPending = false;
 
     function byId(id) {
         return document.getElementById(id);
@@ -392,20 +402,97 @@
         setMessage('wait-message', state.message || '', '');
     }
 
+    /** Tells the server that the result is fetched: it erases it. */
+    function release(id) {
+        var fields = new URLSearchParams();
+
+        fields.set('id', id);
+        // Without an answer, the server erases the result by itself
+        // after a while: nothing to do, and nothing to tell.
+        window.fetch('release.php', {
+            method: 'POST',
+            body: fields,
+            credentials: 'same-origin',
+            cache: 'no-store'
+        }).catch(function () {});
+    }
+
+    /**
+     * Takes the archive from the server and keeps it in the page.
+     *
+     * @param {string} id Identifier of the analysis.
+     * @returns {Promise} Resolved once the archive is held.
+     */
+    function fetchArchive(id) {
+        var link = byId('download');
+
+        return window.fetch('download.php?id=' + encodeURIComponent(id), {
+            credentials: 'same-origin',
+            cache: 'no-store'
+        }).then(function (response) {
+            var named = /filename="([A-Za-z0-9.-]+)"/.exec(
+                response.headers.get('Content-Disposition') || ''
+            );
+            if (!response.ok) {
+                throw new Error('archive not served');
+            }
+            link.download = named ? named[1] : 'analysis.zip';
+            return response.blob();
+        }).then(function (blob) {
+            archiveUrl = window.URL.createObjectURL(blob);
+            link.href = archiveUrl;
+            link.textContent = 'Save the archive';
+            link.classList.remove('btn-waiting');
+        });
+    }
+
     function showResult(state) {
         var withArchive = state.archive === true;
+        var id = job;
+        var link = byId('download');
 
         stopWaiting();
         byId('prompt').value = state.prompt;
-        byId('download').hidden = !withArchive;
-        byId('download').href = 'download.php?id=' + encodeURIComponent(job);
+        link.hidden = !withArchive;
+        link.removeAttribute('href');
+        link.textContent = 'Fetching the archive...';
+        link.classList.add('btn-waiting');
         byId('result-how').textContent = withArchive
-            ? 'Download the archive, then paste this prompt into a conversation '
+            ? 'Save the archive, then paste this prompt into a conversation '
                 + 'with an AI, with the archive as an attachment.'
             : 'Paste this prompt into a conversation with an AI: it carries '
                 + 'the game and the evaluations, no attachment is needed.';
         setMessage('result-message', '', '');
+        resultPending = true;
         show('result');
+
+        // The page now holds the prompt. Once it holds the archive too,
+        // the server erases both, and the analysis is forgotten here: a
+        // reload must not ask for a result that is gone.
+        (withArchive ? fetchArchive(id) : Promise.resolve()).then(function () {
+            release(id);
+            if (job === id) {
+                job = null;
+                store(window.sessionStorage, JOB_KEY, null);
+            }
+        }).catch(function () {
+            // The archive stays on the server for a while: the link
+            // falls back on it, and the server will erase it by itself.
+            link.href = 'download.php?id=' + encodeURIComponent(id);
+            link.textContent = 'Download the archive';
+            link.classList.remove('btn-waiting');
+        });
+    }
+
+    /** Leaves the result: the page forgets it. */
+    function another() {
+        resultPending = false;
+        byId('prompt').value = '';
+        if (archiveUrl !== null) {
+            window.URL.revokeObjectURL(archiveUrl);
+            archiveUrl = null;
+        }
+        backToForm('');
     }
 
     function handleState(code, state) {
@@ -482,31 +569,6 @@
         }
     }
 
-    function release() {
-        var fields = new URLSearchParams();
-        var button = byId('release');
-
-        if (job === null) {
-            return;
-        }
-        fields.set('id', job);
-        button.disabled = true;
-        window.fetch('release.php', {
-            method: 'POST',
-            body: fields,
-            credentials: 'same-origin',
-            cache: 'no-store'
-        }).then(function () {
-            button.disabled = false;
-            byId('prompt').value = '';
-            backToForm('');
-        }).catch(function () {
-            button.disabled = false;
-            setMessage('result-message',
-                'The server could not be reached. The result will be erased '
-                    + 'by itself in a quarter of an hour.', 'error');
-        });
-    }
 
     // -----------------------------------------------------------------
     // Start
@@ -518,15 +580,16 @@
     byId('forget').addEventListener('click', forgetSettings);
     byId('alert-close').addEventListener('click', closeAlert);
     byId('copy').addEventListener('click', copyPrompt);
-    byId('release').addEventListener('click', release);
+    byId('another').addEventListener('click', another);
     Array.prototype.forEach.call(form.elements.origin, function (radio) {
         radio.addEventListener('change', switchOrigin);
     });
 
-    // Leaving the page during the wait loses the analysis: the browser
-    // asks for a confirmation.
+    // Leaving the page during the wait loses the analysis, and leaving
+    // it with a result loses the result, which is no longer on the
+    // server: the browser asks for a confirmation.
     window.addEventListener('beforeunload', function (event) {
-        if (job !== null && pollTimer !== null) {
+        if ((job !== null && pollTimer !== null) || resultPending) {
             event.preventDefault();
             event.returnValue = '';
         }

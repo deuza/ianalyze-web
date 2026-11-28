@@ -73,7 +73,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Origin` and `Sec-Fetch-Site` headers.
 - The page, `www/index.php`: the form with the questions of IAnalyze,
   the wait with its progress bar, then the prompt with a button to copy
-  it, the archive to download and a button to erase the result.
+  it and the archive to save.
+- Nothing waits on the server once an analysis is done: the page takes
+  the prompt and the archive at once, then has the server erase them.
+  The result then only exists in the page, which warns before it is
+  closed or reloaded.
 - The pasted game is read in the browser by chess.js 1.4.0, which gives
   a summary of it and tells which questions it leaves open: the side,
   the names and the time control are only asked when the game does not
