@@ -35,18 +35,60 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 | `summary.py` | summary.md, tableau du prompt court |
 | `archive.py` | zip vérifié |
 | `collect.py` | `collect()`, Refusal, ServiceError, SIGTERM |
-| `__main__.py` | `collect`, `install-catalog`, `check-config` |
+| `worker.py` | le worker : emplacement unique, enfant, surveillance, purge |
+| `__main__.py` | `worker`, `collect`, `install-catalog`, `check-config` |
 
 ## Plan des lots
 
 1. Squelette et coeur extrait, réponses en données, SIGTERM : fait.
-2. Worker (service systemd, utilisateur dédié), dossier d'échange dans
-   /run/ianalyze-web/, verrou flock, purge.
+2. Worker, dossier d'échange dans /run/ianalyze-web/, verrou flock,
+   purge : fait. L'unité systemd et l'utilisateur dédié sont au lot 5.
 3. Points d'entrée PHP (dépôt, état, téléchargement) et limites.
 4. Interface façon Staunton (<https://github.com/deuza/staunton>),
    chess.js, progression.
 5. Conf Apache dérivée de staunton.conf, unité systemd, durcissement.
 6. Essais sur chess.deuza.net, puis la documentation.
+
+## Dossier d'échange
+
+`/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
+`worker.py`. Le front PHP du lot 3 doit s'y tenir :
+
+| Chemin | Écrit par | Rôle |
+|---|---|---|
+| `worker.lock` | worker | flock tenu toute la vie du worker |
+| `incoming/request.json` | PHP | l'emplacement unique : la demande |
+| `incoming/beat.<id>` | PHP | battement, touché à chaque lecture d'état |
+| `incoming/done.<id>` | PHP | accusé : le résultat est récupéré |
+| `jobs/<id>/state.json` | worker, enfant | état lu par PHP |
+| `jobs/<id>/*.zip`, `*.prompt.txt` | enfant | résultat lu par PHP |
+| `work/<id>/` | worker | entrée de l'enfant, privée |
+
+- Dépôt : PHP écrit la demande complète sous un nom temporaire dans
+  `incoming/`, puis `link()` vers `request.json`, puis supprime le
+  temporaire. Le lien échoue si l'emplacement est pris : "analyse en
+  cours, réessayez". Le worker garde `request.json` jusqu'à la fin de la
+  collecte.
+- Demande : `{"id", "ip", "pgn_base64" ou "source", "prompt_only",
+  "answers"}`. `id` : 32 chiffres hexadécimaux en minuscules, tirés par
+  PHP (`random_bytes(16)`). Le PGN part en base64 : il peut ne pas être
+  de l'UTF-8, que `json_encode` refuserait. Le worker revalide tout.
+- État : `{"status": "running", "phase", "done", "total", "message"}`
+  pendant la collecte, puis `{"status": "done", "archive", "prompt"}`
+  (`archive` nul en prompt seul), `{"status": "refused", "message"}` ou
+  `{"status": "failed"}`. Pas de dossier `jobs/<id>` : identifiant
+  inconnu, abandonné ou expiré.
+- Entre le dépôt et la première ronde du worker (0,25 s), `jobs/<id>`
+  n'existe pas encore : PHP répond "en attente" si `request.json` porte
+  cet identifiant.
+- L'IP ne reste qu'en mémoire du worker. Une nouvelle demande de la même
+  IP efface son résultat encore en attente.
+- Droits, posés par l'unité du lot 5 : utilisateur système
+  `ianalyze-web` (sans home, nologin) et groupe du même nom, que
+  `www-data` rejoint. Base 0750, `incoming/` 2770 (seul endroit où PHP
+  écrit, fichiers en 0640), `jobs/` 0750, `work/` 0700. Le worker crée
+  ces dossiers avec ces modes, et ses fichiers en 0640.
+- Le journal du service ne porte ni coup, ni nom, ni identifiant, ni IP.
 
 ## Décisions arrêtées
 
@@ -65,8 +107,23 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
   groupe en secours. Codes de retour : 0 fait, 3 refus (message pour le
   joueur, dans le JSON de la sortie standard), 4 panne du serveur
   (message pour l'admin, sur la sortie d'erreur), 143 interrompu.
-- Navigateur fermé : sans interrogation de l'état pendant N secondes
-  (N large), le worker arrête l'analyse et efface tout.
+- Navigateur fermé : sans battement pendant `heartbeat_timeout`
+  (180 s), le worker arrête l'analyse et efface tout. Résultat gardé
+  `result_ttl` (900 s), délai de garde `job_timeout` (4 h), repos de
+  l'explorateur `explorer_rest` (900 s).
+- Cible : navigateur de bureau, à la maison. Le mobile est hors
+  périmètre.
+- La page prévient que l'analyse peut durer plusieurs dizaines de
+  minutes, affiche une barre de progression, et demande de garder
+  l'onglet ouvert et visible : un onglet endormi n'envoie plus de
+  battements, et l'analyse est abandonnée.
+- Le prompt est affiché dans la page, avec un bouton pour le copier, et
+  non proposé en fichier. Seul le zip se télécharge.
+- Mesure du 28 novembre 2026 sur le Raspberry Pi 4 de développement,
+  réglages par défaut : 36 demi-coups en 17 min 13 s, soit environ 29 s
+  par demi-coup. chess.deuza.net est une VM louée peu puissante : les
+  défauts (profondeur 18, `max_game_plies` 300) se régleront au lot 6
+  sur une collecte chronométrée.
 - Machine occupée : "analyse en cours, réessayez", pas de file d'attente.
 - Durée : le multipv ne bouge pas ; refus au dépôt au-delà de
   `max_game_plies` ; délai de garde large contre un moteur bloqué.
@@ -121,6 +178,11 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 
 ## Règles de modification
 
+- Partage des essais : Claude lance tout ce qui tourne dans son bac à
+  sable, vrai Stockfish et jeton de session compris. L'utilisateur ne
+  valide que ce qui dépend de sa machine : Apache, systemd, les droits,
+  un essai final dans le navigateur. Ne lui demande jamais de refaire un
+  essai déjà fait, et préviens de la durée de ceux qui lui reviennent.
 - Aucun correctif à l'aveugle : reproduis ou démontre le défaut, ou
   demande les logs, la conf et la version.
 - Ne supprime aucun code pour "optimiser". Toute suppression nécessaire
@@ -147,9 +209,10 @@ Le code est mis en forme par `ruff format`, 79 colonnes.
 
 Remarques connues et acceptées :
 
-- bandit : B310 deux fois (urlopen du catalogue et de l'export Lichess,
+- bandit, cinq remarques : B310 deux fois (urlopen du catalogue et de l'export Lichess,
   adresses fixes en https), B110 une fois (arrêt du moteur en dernier
-  recours).
+  recours), B404 et B603 (le worker lance la collecte par subprocess,
+  commande fixe, sans shell).
 - vulture : `redirect_request`, méthode d'urllib redéfinie ; les champs
   `scope`, `goal` et `comments` d'Answers, lus par getattr.
 - codespell : "inexistant" (nom de fichier cité en exemple) et "nd"

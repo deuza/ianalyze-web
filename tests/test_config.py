@@ -43,6 +43,17 @@ class ReadConfig(unittest.TestCase):
         self.assertEqual(config.min_frequency, 2.5)
         self.assertEqual(config.max_game_plies, 80)
 
+    def test_worker_section(self) -> None:
+        config = self.read(
+            "[worker]\nexchange_dir = /x/run\nheartbeat_timeout = 60\n"
+        )
+        self.assertEqual(config.exchange_dir, "/x/run")
+        self.assertEqual(config.heartbeat_timeout, 60)
+        self.assertEqual(
+            (config.job_timeout, config.result_ttl, config.explorer_rest),
+            (14400, 900, 900),
+        )
+
     def test_percent_is_a_plain_character(self) -> None:
         self.assertEqual(
             self.read("[engine]\nstockfish = /x/%s\n").stockfish, "/x/%s"
@@ -71,6 +82,10 @@ class ReadConfig(unittest.TestCase):
             "[explorer]\nenabled = perhaps\n",
             "[limits]\nmax_pgn_bytes = 0\n",
             "[limits]\nmax_game_plies = 0\n",
+            "[worker]\nheartbeat_timeout = 0\n",
+            "[worker]\nresult_ttl = 0\n",
+            "[worker]\nstop_grace = soon\n",
+            "[worker]\nunknown = 1\n",
         ):
             with self.subTest(text=text):
                 with self.assertRaises(SystemExit) as stop:

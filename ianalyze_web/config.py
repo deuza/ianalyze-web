@@ -17,6 +17,9 @@ of the setting.
     [limits]
     max_game_plies = 300
 
+    [worker]
+    heartbeat_timeout = 180
+
 A missing file, section or key keeps the default.
 """
 
@@ -98,6 +101,24 @@ class Config:
     #: at once, rather than analyzed for hours.
     max_game_plies: int = 300
 
+    # -- [worker] ---------------------------------------------------------
+    #: Exchange directory between the web front and the worker.
+    exchange_dir: str = "/run/ianalyze-web"
+    #: Seconds without a heartbeat of the page after which a running
+    #: analysis is stopped and erased: the player has left.
+    heartbeat_timeout: int = 180
+    #: Longest analysis, in seconds: a safeguard against an engine that
+    #: hangs, set far above any real game.
+    job_timeout: int = 14400
+    #: Seconds during which a finished analysis waits to be fetched.
+    result_ttl: int = 900
+    #: Seconds during which the explorer is left alone after it answered
+    #: 429.
+    explorer_rest: int = 900
+    #: Seconds given to a collection to stop by itself on SIGTERM, before
+    #: its process group is killed.
+    stop_grace: int = 15
+
     def collection_parameters(self) -> dict:
         """
         The settings as collection.json records them: the names of the
@@ -155,6 +176,14 @@ SECTIONS = {
         "timeout",
     ),
     "limits": ("max_pgn_bytes", "max_game_plies"),
+    "worker": (
+        "exchange_dir",
+        "heartbeat_timeout",
+        "job_timeout",
+        "result_ttl",
+        "explorer_rest",
+        "stop_grace",
+    ),
 }
 
 
@@ -216,6 +245,11 @@ def check_config(config: Config) -> Config:
         "timeout",
         "max_pgn_bytes",
         "max_game_plies",
+        "heartbeat_timeout",
+        "job_timeout",
+        "result_ttl",
+        "explorer_rest",
+        "stop_grace",
     ):
         if getattr(config, name) < 1:
             raise refuse("%s must be at least 1" % name)

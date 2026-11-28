@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import http.server
 import json
 import os
@@ -181,3 +182,62 @@ class CollectionCase(unittest.TestCase):
         except (OSError, ValueError):
             return False
         return True
+
+
+class FakeFront:
+    """
+    What the web front does in the exchange directory: drop a request in
+    the single slot, touch the heartbeat, read the state, acknowledge.
+    """
+
+    def __init__(self, base: pathlib.Path):
+        self.incoming = base / "incoming"
+        self.jobs = base / "jobs"
+        self.count = 0
+
+    def new_id(self) -> str:
+        self.count += 1
+        return "%032x" % self.count
+
+    def drop(self, request: object) -> bool:
+        """
+        Writes the request under a temporary name, then links it to the
+        slot. False if the slot is taken: the machine is busy.
+        """
+        self.count += 1
+        temporary = self.incoming / ("request.%d.tmp" % self.count)
+        temporary.write_text(json.dumps(request), encoding="utf-8")
+        try:
+            os.link(temporary, self.incoming / "request.json")
+        except FileExistsError:
+            return False
+        finally:
+            temporary.unlink()
+        return True
+
+    def submit(self, pgn: bytes = GAME, **fields: object) -> str | None:
+        """Drops a request for a pasted game; its identifier, or None."""
+        identifier = self.new_id()
+        request: dict[str, object] = {
+            "id": identifier,
+            "ip": "192.0.2.1",
+            "pgn_base64": base64.b64encode(pgn).decode("ascii"),
+            "answers": {},
+        }
+        request.update(fields)
+        return identifier if self.drop(request) else None
+
+    def beat(self, identifier: str) -> None:
+        (self.incoming / ("beat.%s" % identifier)).touch()
+
+    def acknowledge(self, identifier: str) -> None:
+        (self.incoming / ("done.%s" % identifier)).touch()
+
+    def state(self, identifier: str) -> dict | None:
+        """The state of an analysis, None when there is none."""
+        try:
+            return json.loads(
+                (self.jobs / identifier / "state.json").read_text()
+            )
+        except (OSError, ValueError):
+            return None

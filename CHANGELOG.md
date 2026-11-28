@@ -42,5 +42,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reports it to the caller.
 - A test suite, `python3 -m unittest`, with a fake UCI engine and a fake
   explorer.
+- The worker, `python3 -m ianalyze_web worker`: it serves one analysis
+  at a time from an exchange directory, `/run/ianalyze-web` by default.
+  The web front drops its request in a single slot, by a link that fails
+  when the slot is taken, and reads the state and the result that the
+  worker writes.
+- Each collection runs in a process and a session of its own. The worker
+  stops it with SIGTERM, then kills its process group if it does not
+  stop.
+- An analysis is stopped and erased when the page gives no heartbeat for
+  `heartbeat_timeout` seconds, or when it lasts longer than `job_timeout`
+  seconds. A result is erased once fetched, or after `result_ttl`
+  seconds.
+- After an HTTP 429, the explorer is left alone for `explorer_rest`
+  seconds: the next collections skip it.
+- A `[worker]` section in the settings file, and a `--no-explorer` option
+  for `collect`.
+- A lock held by the worker process, never a lock file to remove by
+  hand: a second worker on the same directory refuses to start.
 
 [Unreleased]: https://github.com/deuza/ianalyze-web/commits/dev

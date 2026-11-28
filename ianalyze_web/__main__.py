@@ -3,8 +3,12 @@ Command line of the package, for the worker and the administrator.
 
     python3 -m ianalyze_web check-config [--config FILE]
     python3 -m ianalyze_web install-catalog [--config FILE]
+    python3 -m ianalyze_web worker [--config FILE]
     python3 -m ianalyze_web collect --request FILE --output DIR
                                     [--config FILE] [--state FILE]
+
+"worker" is the service: it serves the requests that the web front drops
+in the exchange directory, one at a time (see worker.py), until SIGTERM.
 
 "collect" is what the worker runs for each game, in a process of its
 own, which it stops with SIGTERM. The request is a JSON file:
@@ -28,7 +32,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
+import signal
 import sys
 
 from . import VERSION
@@ -44,6 +50,7 @@ from .collect import (
 from .config import DEFAULT_CONFIG, read_config
 from .progress import set_sinks
 from .text import RE_CONTROLS, write_text
+from .worker import Worker, note
 
 #: Exit codes of "collect".
 EXIT_REFUSED = 3
@@ -83,7 +90,13 @@ def read_request(path: str) -> dict:
 
 def run_collect(options: argparse.Namespace) -> int:
     """Runs one collection and writes its outcome on standard output."""
-    state: dict = {"phase": "starting", "done": 0, "total": 0, "message": ""}
+    state: dict = {
+        "status": "running",
+        "phase": "starting",
+        "done": 0,
+        "total": 0,
+        "message": "",
+    }
 
     def save() -> None:
         if options.state:
@@ -110,6 +123,9 @@ def run_collect(options: argparse.Namespace) -> int:
     raise_on_sigterm()
     try:
         config = read_config(options.config)
+        if options.no_explorer:
+            # Asked by the worker while the explorer is left alone.
+            config.enabled = False
         request = read_request(options.request)
         answers = parse_answers(request.get("answers", {}))
         pgn = None
@@ -147,6 +163,25 @@ def run_collect(options: argparse.Namespace) -> int:
     )
 
 
+def run_worker(options: argparse.Namespace) -> int:
+    """Serves the exchange directory until SIGTERM or Ctrl-C."""
+    config = read_config(options.config)
+    # What the worker writes is for itself and its group, never for the
+    # other users of the machine.
+    os.umask(0o027)
+    stop: list[int] = []
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, lambda received, _frame: stop.append(received))
+    worker = Worker(config, options.config)
+    note("Worker started on %s." % config.exchange_dir)
+    try:
+        worker.run(lambda: bool(stop))
+    finally:
+        worker.close()
+    note("Worker stopped.")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     """Reads the command line and runs the command."""
     parser = argparse.ArgumentParser(
@@ -174,6 +209,10 @@ def main(argv: list[str]) -> int:
         "install-catalog",
         "downloads or updates the catalog of the named openings",
     )
+    command(
+        "worker",
+        "serves the requests of the web front, one at a time, until SIGTERM",
+    )
     sub = command("collect", "collects the material for one game")
     sub.add_argument(
         "--request", required=True, metavar="FILE", help="request, in JSON"
@@ -190,6 +229,11 @@ def main(argv: list[str]) -> int:
         help="file that receives the progress, in JSON",
     )
     sub.add_argument(
+        "--no-explorer",
+        action="store_true",
+        help="skips the explorer, whatever the settings say",
+    )
+    sub.add_argument(
         "--verbose",
         action="store_true",
         help="shows the log on standard error; it names the "
@@ -200,6 +244,8 @@ def main(argv: list[str]) -> int:
 
     if options.command == "collect":
         return run_collect(options)
+    if options.command == "worker":
+        return run_worker(options)
     config = read_config(options.config)
     if options.command == "install-catalog":
         install_catalog(config.catalog, config.timeout)
