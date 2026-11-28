@@ -1,0 +1,46 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The `ianalyze_web` package: the collection of
+  [IAnalyze](https://github.com/deuza/IAnalyze) 5.0.1,
+  cut into modules and freed from the terminal. For a same game, the same
+  answers and the same settings, it writes the same archive and the same
+  prompts as the command line of IAnalyze.
+- `collect()`, the whole collection as a function: the game arrives as
+  the bytes of a pasted PGN or as a Lichess address or identifier, the
+  answers of the player as data, the settings from the server.
+- Answers of the player received as data (`answers.py`): an allow list
+  of fields, each one checked with the rules of the questions of
+  IAnalyze, 255 characters at most, no quote, backslash, bracket or brace
+  in a name.
+- Server settings in an INI file (`config.py`): depth, threads, hash,
+  MultiPV, explorer, with the bounds that the command line of IAnalyze
+  checked. An unknown section or setting stops everything.
+- Two limits set by the server: the size of the PGN (`max_pgn_bytes`)
+  and the length of the game (`max_game_plies`), refused before anything
+  is written.
+- Two kinds of failure: `Refusal`, whose message is meant for the
+  player, and `ServiceError`, whose message is meant for the
+  administrator.
+- A clean stop on SIGTERM: the engine is stopped, the pause between two
+  requests to the explorer is cut short, no file is left half written.
+- Progress as data: log lines and steps (phase, plies done, plies
+  expected) go to a sink chosen by the caller, so that nothing of a game
+  reaches the journal of a service.
+- A command line for the worker and the administrator,
+  `python3 -m ianalyze_web`: `collect`, `install-catalog` and
+  `check-config`.
+- The explorer stops at the first HTTP 429, without a second try, and
+  reports it to the caller.
+- A test suite, `python3 -m unittest`, with a fake UCI engine and a fake
+  explorer.
+
+[Unreleased]: https://github.com/deuza/ianalyze-web/commits/dev

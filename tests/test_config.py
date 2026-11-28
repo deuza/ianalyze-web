@@ -1,0 +1,95 @@
+"""The server settings: defaults, file, bounds."""
+
+import pathlib
+import tempfile
+import unittest
+
+from ianalyze_web.config import Config, check_config, read_config
+
+
+class ReadConfig(unittest.TestCase):
+    def read(self, text: str) -> Config:
+        with tempfile.TemporaryDirectory() as folder:
+            file = pathlib.Path(folder) / "conf.ini"
+            file.write_text(text, encoding="utf-8")
+            return read_config(str(file))
+
+    def test_defaults(self) -> None:
+        for config in (
+            read_config(None),
+            read_config("/nonexistent/x.ini"),
+            self.read(""),
+        ):
+            self.assertEqual(
+                (config.depth, config.multipv, config.hash), (18, 3, 256)
+            )
+            self.assertEqual(config.database, "lichess")
+            self.assertEqual(
+                config.speeds, "bullet,blitz,rapid,classical,correspondence"
+            )
+            self.assertEqual(config.pause, 2.0)
+            self.assertTrue(config.enabled)
+
+    def test_file(self) -> None:
+        config = self.read(
+            "[engine]\ndepth = 12\nthreads = 2\nstockfish = /x/sf\n"
+            "[explorer]\nenabled = no\nspeeds = RAPID, blitz ,rapid\n"
+            "min_frequency = 2.5\n[limits]\nmax_game_plies = 80\n"
+        )
+        self.assertEqual((config.depth, config.threads), (12, 2))
+        self.assertEqual(config.stockfish, "/x/sf")
+        self.assertFalse(config.enabled)
+        self.assertEqual(config.speeds, "blitz,rapid")
+        self.assertEqual(config.min_frequency, 2.5)
+        self.assertEqual(config.max_game_plies, 80)
+
+    def test_percent_is_a_plain_character(self) -> None:
+        self.assertEqual(
+            self.read("[engine]\nstockfish = /x/%s\n").stockfish, "/x/%s"
+        )
+
+    def test_refusals(self) -> None:
+        for text in (
+            "depth = 12\n",
+            "[engine\ndepth = 12\n",
+            "[motor]\ndepth = 12\n",
+            "[engine]\ndeepth = 12\n",
+            "[engine]\npause = 3\n",
+            "[engine]\ndepth = deep\n",
+            "[engine]\ndepth = 0\n",
+            "[engine]\ndepth = 61\n",
+            "[engine]\nhash = 0\n",
+            "[engine]\npv_length = -1\n",
+            "[explorer]\npause = 1.9\n",
+            "[explorer]\npause = nan\n",
+            "[explorer]\nmin_frequency = 101\n",
+            "[explorer]\nmin_frequency = inf\n",
+            "[explorer]\ndatabase = other\n",
+            "[explorer]\nspeeds = slow\n",
+            "[explorer]\nratings = ,\n",
+            "[explorer]\ndatabase = masters\nspeeds = blitz\n",
+            "[explorer]\nenabled = perhaps\n",
+            "[limits]\nmax_pgn_bytes = 0\n",
+            "[limits]\nmax_game_plies = 0\n",
+        ):
+            with self.subTest(text=text):
+                with self.assertRaises(SystemExit) as stop:
+                    self.read(text)
+                self.assertIn("Configuration", str(stop.exception.code))
+
+    def test_masters_has_no_filters(self) -> None:
+        config = check_config(Config(database="masters"))
+        self.assertIsNone(config.speeds)
+        self.assertIsNone(config.ratings)
+
+    def test_collection_parameters(self) -> None:
+        parameters = check_config(
+            Config(enabled=False)
+        ).collection_parameters()
+        self.assertTrue(parameters["no_explorer"])
+        self.assertEqual(parameters["depth"], 18)
+        self.assertNotIn("max_pgn_bytes", parameters)
+
+
+if __name__ == "__main__":
+    unittest.main()

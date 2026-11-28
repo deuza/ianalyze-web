@@ -1,0 +1,12 @@
+# Python caches.
+__pycache__/
+*.pyc
+# Caches of the development tools.
+.mypy_cache/
+.ruff_cache/
+# Virtual environment of a working clone: python-chess is not packaged
+# by Debian.
+/venv/
+# Lots delivered as patches, if dropped inside the clone by mistake.
+/*.patch
+/*.msg
