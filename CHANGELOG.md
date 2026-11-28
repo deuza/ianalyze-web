@@ -60,5 +60,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for `collect`.
 - A lock held by the worker process, never a lock file to remove by
   hand: a second worker on the same directory refuses to start.
+- The web front, in `www/`, the only folder to be served: four entry
+  points in PHP, without a session, a cookie or a database.
+  `submit.php` drops a request, `status.php` gives the state and tells
+  the worker that the page is still there, `download.php` serves the
+  archive, `release.php` tells that the result is fetched.
+- The prompt of a finished analysis comes in the answer of
+  `status.php`, to be shown in the page: only the archive is downloaded.
+- A deposit answers 503 `busy` while an analysis is under way, and 503
+  `unavailable` when the worker is not running.
+- Requests sent by the page of another site are refused, on their
+  `Origin` and `Sec-Fetch-Site` headers.
 
 [Unreleased]: https://github.com/deuza/ianalyze-web/commits/dev

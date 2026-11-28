@@ -1,0 +1,402 @@
+"""The web front: the four entry points, in front of a real worker."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import shutil
+import socket
+import subprocess
+import time
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+
+from .helpers import GAME, TESTS
+from .test_worker import WorkerCase
+
+WWW = TESTS.parent / "www"
+PHP = shutil.which("php")
+
+#: Answer of the front: HTTP code, headers, body.
+Answer = tuple[int, dict[str, str], bytes]
+
+
+@unittest.skipUnless(PHP, "php is not installed")
+class FrontCase(WorkerCase):
+    """A worker, and the built-in server of PHP on www/."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self.site = "http://127.0.0.1:%d" % port
+        assert PHP is not None
+        server = subprocess.Popen(
+            [PHP, "-S", "127.0.0.1:%d" % port, "-t", str(WWW)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=dict(os.environ, IANALYZE_WEB_EXCHANGE=str(self.base)),
+        )
+        self.addCleanup(server.wait)
+        self.addCleanup(server.kill)
+        end = time.monotonic() + 10
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", port), 1).close()
+                break
+            except OSError:
+                self.assertLess(time.monotonic(), end, "php -S not started")
+                time.sleep(0.05)
+
+    def call(
+        self,
+        path: str,
+        fields: dict[str, str] | list[tuple[str, str]] | None = None,
+        method: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Answer:
+        """One request to the front; a POST when fields are given."""
+        data = None
+        if fields is not None:
+            data = urllib.parse.urlencode(fields).encode()
+        request = urllib.request.Request(
+            self.site + path, data=data, method=method, headers=headers or {}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as answer:
+                return answer.status, dict(answer.headers), answer.read()
+        except urllib.error.HTTPError as error:
+            return error.code, dict(error.headers), error.read()
+
+    def json(
+        self,
+        path: str,
+        fields: dict[str, str] | list[tuple[str, str]] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, dict]:
+        code, answered, body = self.call(path, fields, headers=headers)
+        self.assertEqual(
+            answered.get("Content-Type"), "application/json; charset=utf-8"
+        )
+        self.assertEqual(answered.get("Cache-Control"), "no-store")
+        return code, json.loads(body)
+
+    def submit(self, **fields: str) -> tuple[int, dict]:
+        values = {"pgn": GAME.decode()}
+        values.update(fields)
+        return self.json("/submit.php", values)
+
+    def status(self, identifier: str | None) -> str | None:
+        """Status as the page sees it, through status.php."""
+        assert identifier is not None
+        return self.json("/status.php?id=" + identifier)[1]["status"]
+
+
+class Chain(FrontCase):
+    def test_archive_route_from_end_to_end(self) -> None:
+        worker = self.worker()
+        code, answer = self.submit(
+            usernames="MyUsername", goal="the early queen sortie"
+        )
+        self.assertEqual(code, 202)
+        self.assertEqual(set(answer), {"status", "id"})
+        self.assertEqual(answer["status"], "queued")
+        identifier = answer["id"]
+        self.assertRegex(identifier, r"^[0-9a-f]{32}$")
+        # Dropped, not taken yet: the page already gets an answer.
+        self.assertEqual(self.status(identifier), "queued")
+
+        worker.step()
+        code, answer = self.json("/status.php?id=" + identifier)
+        self.assertEqual((code, answer["status"]), (200, "running"))
+        self.assertEqual(
+            set(answer), {"status", "phase", "done", "total", "message"}
+        )
+        self.until(worker, lambda: self.status(identifier) == "done")
+
+        code, answer = self.json("/status.php?id=" + identifier)
+        self.assertEqual(set(answer), {"status", "prompt", "archive"})
+        self.assertIs(answer["archive"], True)
+        self.assertIn("Prompt produced by ianalyze-web", answer["prompt"])
+        self.assertIn("in general: MyUsername", answer["prompt"])
+
+        code, headers, body = self.call("/download.php?id=" + identifier)
+        self.assertEqual(code, 200)
+        self.assertEqual(headers["Content-Type"], "application/zip")
+        self.assertRegex(
+            headers["Content-Disposition"],
+            r'^attachment; filename="analysis-game-\d{8}-\d{6}\.zip"$',
+        )
+        self.assertEqual(int(headers["Content-Length"]), len(body))
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertTrue(
+                any(n.endswith("/summary.md") for n in archive.namelist())
+            )
+        # A download erases nothing: it can be done again.
+        self.assertEqual(self.call("/download.php?id=" + identifier)[2], body)
+
+        code, _headers, body = self.call("/release.php", {"id": identifier})
+        self.assertEqual((code, body), (204, b""))
+        worker.step()
+        self.assertEqual(self.leftovers(), [])
+        self.assertEqual(
+            self.json("/status.php?id=" + identifier),
+            (404, {"status": "unknown"}),
+        )
+        self.assertEqual(self.call("/download.php?id=" + identifier)[0], 404)
+
+    def test_prompt_route(self) -> None:
+        worker = self.worker()
+        _code, answer = self.submit(route="prompt")
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "done")
+        _code, answer = self.json("/status.php?id=" + identifier)
+        self.assertIs(answer["archive"], False)
+        self.assertIn("1. e4 e5 2. Nf3 Nc6", answer["prompt"])
+        self.assertEqual(
+            self.json("/download.php?id=" + identifier),
+            (404, {"status": "unknown"}),
+        )
+
+    def test_lichess_source_reaches_the_collection(self) -> None:
+        worker = self.worker()
+        code, answer = self.json(
+            "/submit.php", {"source": " https://example.org/abcdefgh "}
+        )
+        self.assertEqual(code, 202)
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "refused")
+        _code, answer = self.json("/status.php?id=" + identifier)
+        self.assertIn(
+            "URL not recognized as a Lichess game", answer["message"]
+        )
+
+    def test_refusal_of_the_collection_is_relayed(self) -> None:
+        worker = self.worker()
+        _code, answer = self.submit(pgn="1. e4 e5 2. Ke3 *", rating="strong")
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "refused")
+        _code, answer = self.json("/status.php?id=" + identifier)
+        self.assertEqual(set(answer), {"status", "message"})
+        self.assertIn("Rating", answer["message"])
+
+    def test_pgn_that_is_not_utf8(self) -> None:
+        worker = self.worker()
+        body = (
+            b"pgn="
+            + urllib.parse.quote_from_bytes(
+                GAME.replace(b"Opponent", "Noël".encode("cp1252"))
+            ).encode()
+        )
+        request = urllib.request.Request(self.site + "/submit.php", data=body)
+        with urllib.request.urlopen(request, timeout=20) as answer:
+            identifier = json.loads(answer.read())["id"]
+        self.until(worker, lambda: self.status(identifier) == "done")
+
+    def test_status_polls_keep_the_analysis_alive(self) -> None:
+        worker = self.worker("heartbeat_timeout = 1", FAKE_ENGINE_HANG="1")
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:
+            worker.step()
+            self.assertIn(self.status(identifier), ("queued", "running"))
+            time.sleep(0.1)
+        self.assertIsNotNone(worker.current)
+        # The page stops asking: the analysis goes away.
+        self.until(worker, lambda: worker.current is None)
+        self.assertEqual(self.leftovers(), [])
+        self.assertEqual(self.status(identifier), "unknown")
+
+
+class Limits(FrontCase):
+    def test_busy(self) -> None:
+        worker = self.worker(FAKE_ENGINE_HANG="1")
+        _code, answer = self.submit()
+        worker.step()
+        code, headers, body = self.call("/submit.php", {"pgn": GAME.decode()})
+        self.assertEqual((code, json.loads(body)), (503, {"status": "busy"}))
+        self.assertEqual(headers["Retry-After"], "60")
+        # The refused request left nothing behind.
+        self.assertEqual(
+            sorted(p.name for p in (self.base / "incoming").iterdir()),
+            ["request.json"],
+        )
+        # While it runs, the result cannot be released.
+        code, _answer = self.json("/release.php", {"id": answer["id"]})
+        self.assertEqual(code, 409)
+
+    def test_unavailable_without_a_worker(self) -> None:
+        self.assertEqual(self.submit(), (503, {"status": "unavailable"}))
+
+    def test_methods(self) -> None:
+        self.worker()
+        for path, method, allowed in (
+            ("/submit.php", "GET", "POST"),
+            ("/release.php", "GET", "POST"),
+            ("/status.php?id=" + "0" * 32, "POST", "GET"),
+            ("/download.php?id=" + "0" * 32, "POST", "GET"),
+            ("/status.php?id=" + "0" * 32, "DELETE", "GET"),
+        ):
+            with self.subTest(path=path, method=method):
+                code, headers, _body = self.call(path, method=method)
+                self.assertEqual(code, 405)
+                self.assertEqual(headers["Allow"], allowed)
+
+    def test_nothing_after_the_name_of_a_script(self) -> None:
+        self.worker()
+        for path in ("/status.php/x?id=" + "0" * 32, "/submit.php/x"):
+            with self.subTest(path=path):
+                self.assertEqual(self.call(path, {"pgn": "x"})[0], 404)
+
+    def test_refused_deposits(self) -> None:
+        worker = self.worker()
+        pgn = GAME.decode()
+        for fields in (
+            {},
+            {"pgn": ""},
+            {"pgn": "   ", "source": "  "},
+            {"pgn": pgn, "source": "abcdefgh"},
+            {"pgn": pgn, "route": "pdf"},
+            {"pgn": pgn, "unknown": "x"},
+            {"pgn": pgn, "id": "0" * 32},
+            {"pgn": pgn, "goal": "x" * 256},
+            {"pgn": "x" * 200001},
+            {"source": "x" * 256},
+            [("pgn[]", pgn)],
+            [("pgn", pgn), ("goal[]", "x")],
+            [("pgn", pgn), ("goal[a][b]", "x")],
+        ):
+            with self.subTest(fields=str(fields)[:60]):
+                code, answer = self.json("/submit.php", fields)
+                self.assertEqual((code, answer["status"]), (400, "error"))
+                self.assertTrue(answer["message"])
+        worker.step()
+        self.assertIsNone(worker.current)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_answer_that_is_not_utf8(self) -> None:
+        self.worker()
+        body = b"pgn=x&goal=%ff%fe"
+        request = urllib.request.Request(self.site + "/submit.php", data=body)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(request, timeout=20)
+        self.assertEqual(error.exception.code, 400)
+
+    def test_255_characters_are_accepted(self) -> None:
+        self.worker()
+        code, _answer = self.submit(goal="é" * 255)
+        self.assertEqual(code, 202)
+
+    def test_other_site_is_refused(self) -> None:
+        worker = self.worker()
+        host = self.site[len("http://") :]
+        for headers in (
+            {"Origin": "https://evil.example"},
+            {"Origin": "http://" + host + ".evil.example"},
+            {"Origin": "null"},
+            {"Sec-Fetch-Site": "cross-site"},
+            {"Sec-Fetch-Site": "same-site"},
+        ):
+            with self.subTest(headers=headers):
+                for path in ("/submit.php", "/release.php"):
+                    code, _answer = self.json(
+                        path, {"pgn": "x", "id": "0" * 32}, headers=headers
+                    )
+                    self.assertEqual(code, 403)
+        worker.step()
+        self.assertEqual(self.leftovers(), [])
+        # The page of the site itself is served.
+        code, _answer = self.json(
+            "/submit.php",
+            {"pgn": GAME.decode()},
+            headers={"Origin": self.site, "Sec-Fetch-Site": "same-origin"},
+        )
+        self.assertEqual(code, 202)
+
+    def test_identifiers(self) -> None:
+        worker = self.worker()
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "done")
+        other = ("f" if identifier[0] != "f" else "e") + identifier[1:]
+        for bad in (
+            "",
+            "short",
+            identifier.upper(),
+            identifier + "0",
+            identifier + "%0a",
+            "../" + identifier,
+            "..%2f..%2f..%2fetc%2fpasswd",
+            identifier[:31] + "/",
+        ):
+            with self.subTest(bad=bad):
+                for path in ("/status.php?id=", "/download.php?id="):
+                    code, answer = self.json(path + bad)
+                    self.assertEqual((code, answer["status"]), (400, "error"))
+                code, answer = self.json(
+                    "/release.php", {"id": urllib.parse.unquote(bad)}
+                )
+                self.assertEqual(code, 400)
+        for path in ("/status.php?id[]=", "/download.php?id[]="):
+            self.assertEqual(self.json(path + identifier)[0], 400)
+        # The identifier of nobody: nothing to read, nothing left behind.
+        for path in ("/status.php?id=", "/download.php?id="):
+            self.assertEqual(
+                self.json(path + other), (404, {"status": "unknown"})
+            )
+        self.assertEqual(
+            self.json("/release.php", {"id": other}),
+            (404, {"status": "unknown"}),
+        )
+        self.assertEqual(
+            [p.name for p in (self.base / "incoming").iterdir()],
+            ["beat." + identifier],
+        )
+        self.assertEqual(self.status(identifier), "done")
+
+    def test_library_is_not_an_entry_point(self) -> None:
+        code, _headers, body = self.call("/lib/exchange.php")
+        self.assertEqual((code, body), (403, b""))
+
+    def test_no_cookie_no_session(self) -> None:
+        self.worker()
+        _code, headers, _body = self.call(
+            "/submit.php", {"pgn": GAME.decode()}
+        )
+        self.assertNotIn("Set-Cookie", headers)
+
+    def test_result_names_are_checked(self) -> None:
+        worker = self.worker()
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "done")
+        # A state that names another file: neither read nor served.
+        secret = self.tmp / "secret.txt"
+        secret.write_text("secret")
+        state = self.base / "jobs" / identifier / "state.json"
+        for name in ("../../../secret.txt", str(secret), "state.json"):
+            with self.subTest(name=name):
+                state.write_text(
+                    json.dumps(
+                        {"status": "done", "archive": name, "prompt": name}
+                    )
+                )
+                self.assertEqual(
+                    self.json("/status.php?id=" + identifier),
+                    (404, {"status": "unknown"}),
+                )
+                self.assertEqual(
+                    self.json("/download.php?id=" + identifier),
+                    (404, {"status": "unknown"}),
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

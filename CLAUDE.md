@@ -13,7 +13,8 @@ Une seule analyse à la fois sur la machine. Aucune trace après le
 téléchargement, ni si le joueur est parti sans attendre.
 
 Fichiers : `ianalyze_web/` (le paquet Python), `ianalyze_web/templates/`
-(les deux modèles de prompt), `tests/` (la suite, unittest), CHANGELOG.md,
+(les deux modèles de prompt), `www/` (le front PHP, seul dossier servi),
+`tests/` (la suite, unittest), CHANGELOG.md,
 pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 
 ## Modules du paquet
@@ -43,11 +44,44 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 1. Squelette et coeur extrait, réponses en données, SIGTERM : fait.
 2. Worker, dossier d'échange dans /run/ianalyze-web/, verrou flock,
    purge : fait. L'unité systemd et l'utilisateur dédié sont au lot 5.
-3. Points d'entrée PHP (dépôt, état, téléchargement) et limites.
+3. Points d'entrée PHP (dépôt, état, téléchargement, accusé) et
+   limites : fait.
 4. Interface façon Staunton (<https://github.com/deuza/staunton>),
    chess.js, progression.
 5. Conf Apache dérivée de staunton.conf, unité systemd, durcissement.
 6. Essais sur chess.deuza.net, puis la documentation.
+
+## Front PHP (`www/`)
+
+Apache ne sert que `www/` (alias au lot 5) : ni `.git`, ni le paquet
+Python, ni les tests ne sont sous la racine web. Ni session, ni cookie.
+Tout répond en JSON sans cache, sauf le zip.
+
+| Fichier | Méthode | Rôle |
+|---|---|---|
+| `submit.php` | POST | dépôt : 202 `queued` + `id`, 503 `busy` ou `unavailable`, 400 |
+| `status.php` | GET `id` | état, battement, texte du prompt à `done` ; 404 `unknown` |
+| `download.php` | GET `id` | le zip ; n'efface rien |
+| `release.php` | POST `id` | accusé : le worker efface ; 409 pendant l'analyse |
+| `lib/exchange.php` | - | fonctions `iaw_*`, verrouillées par `IAW_ENTRY` |
+
+- Champs de `submit.php` : `pgn` ou `source`, `route` (`zip` ou
+  `prompt`), et les douze champs d'`ANSWER_FIELDS` (`answers.py`). Liste
+  blanche, chaînes seulement, 255 caractères, PGN borné à 200 000 octets
+  (garde large : `max_pgn_bytes` est tenu par le worker). Le fond est
+  jugé par le coeur, dont le refus revient par l'état `refused`.
+- Quatre points d'entrée et non trois : l'accusé est séparé du
+  téléchargement, pour qu'un téléchargement coupé n'efface pas le zip,
+  et parce que la route "prompt seul" n'a rien à télécharger.
+- `status.php` ne rend jamais un nom de fichier : le texte du prompt, et
+  `archive` vrai ou faux.
+- Dossier d'échange : `/run/ianalyze-web`, ou la variable
+  d'environnement `IANALYZE_WEB_EXCHANGE` (tests, conf du pool).
+- Aucune dépendance hors du coeur de PHP : pas de mbstring (paquet à
+  part chez Debian), la longueur et l'UTF-8 se contrôlent par PCRE.
+- chess.deuza.net : Apache mpm_event + proxy_fcgi, PHP par php8.4-fpm
+  (relevé le 28 novembre 2026). C'est le pool php-fpm, utilisateur
+  www-data, qui doit voir le dossier d'échange.
 
 ## Dossier d'échange
 
@@ -140,9 +174,10 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 - PGN validé deux fois : chess.js dans le navigateur pour le confort,
   python-chess côté serveur, qui fait foi.
 - Le jeton Lichess est créé pour cette application seule.
-- À confirmer sur la machine au lot 2 : l'unité apache2 de Debian porte
-  PrivateTmp=true et KillMode=mixed (`systemctl cat apache2`) ; PHP en
-  mod_php ou php-fpm.
+- Confirmé sur chess.deuza.net le 28 novembre 2026 : l'unité apache2
+  porte PrivateTmp=true et KillMode=mixed. À relever pour le lot 5 :
+  `systemctl cat php8.4-fpm`, le pool `www.conf`, `open_basedir` et
+  `disable_functions` de php-fpm.
 
 ## Plateformes
 
@@ -202,8 +237,13 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 Dans un venv qui porte python-chess : `python3 -m compileall`, `ruff
 format --check`, `ruff check`, `flake8 --extend-ignore=E203,W503`,
 `mypy --python-executable <venv>/bin/python ianalyze_web tests`, bandit,
-codespell, vulture, puis `python3 -m unittest`. Dis lesquels manquent et
-ne prétends jamais avoir vérifié ce que tu n'as pas lancé.
+codespell, vulture, puis `python3 -m unittest`. Sur `www/` : `php -l` et
+`phpcs --standard=PSR12`. Dis lesquels manquent et ne prétends jamais
+avoir vérifié ce que tu n'as pas lancé.
+
+Les tests du front (`tests/test_front.py`) lancent `php -S` : ils sont
+sautés sans `php` en ligne de commande. Le bac à sable a PHP 8.3, le
+serveur PHP 8.4.
 
 Le code est mis en forme par `ruff format`, 79 colonnes.
 
@@ -215,6 +255,10 @@ Remarques connues et acceptées :
   commande fixe, sans shell).
 - vulture : `redirect_request`, méthode d'urllib redéfinie ; les champs
   `scope`, `goal` et `comments` d'Answers, lus par getattr.
+- phpcs : PSR1.Files.SideEffects sur les cinq fichiers PHP, des scripts
+  d'entrée qui définissent `IAW_ENTRY` puis agissent, comme Staunton.
+- phpstan : pas lancé au lot 3, l'installation par composer a échoué
+  dans le bac à sable.
 - codespell : "inexistant" (nom de fichier cité en exemple) et "nd"
   (suffixe de "2nd").
 
