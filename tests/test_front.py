@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -400,3 +402,54 @@ class Limits(FrontCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Page(FrontCase):
+    def test_page_is_served(self) -> None:
+        for path in ("/", "/index.php"):
+            code, answered, body = self.call(path)
+            # PHP writes this header in its own case for a page.
+            headers = {name.lower(): value for name, value in answered.items()}
+            self.assertEqual(code, 200)
+            self.assertTrue(headers["content-type"].startswith("text/html"))
+            self.assertEqual(headers["cache-control"], "no-store")
+            self.assertNotIn("set-cookie", headers)
+            self.assertIn(b'<form id="form"', body)
+
+    def test_page_fits_a_strict_content_security_policy(self) -> None:
+        page = self.call("/index.php")[2].decode("utf-8")
+        # No inline script, no inline style, no event attribute.
+        self.assertEqual(re.findall(r"<script(?![^>]*\bsrc=)", page), [])
+        self.assertEqual(re.findall(r"<style\b", page), [])
+        self.assertEqual(re.findall(r"\sstyle=", page), [])
+        self.assertEqual(re.findall(r"\son[a-z]+=", page), [])
+        # Scripts and style sheets come from the site itself.
+        loaded = re.findall(
+            r'<(?:script|link)[^>]*(?:src|href)="([^"]+)"', page
+        )
+        self.assertEqual(
+            sorted(loaded), ["app.js", "chess-module.js", "style.css"]
+        )
+        for name in loaded:
+            self.assertEqual(self.call("/" + name)[0], 200)
+
+    def test_page_carries_the_bounds_of_the_front(self) -> None:
+        page = self.call("/index.php")[2].decode("utf-8")
+        self.assertIn('data-answer-max="255"', page)
+        self.assertIn('data-pgn-max="200000"', page)
+
+    def test_page_only(self) -> None:
+        self.assertEqual(self.call("/index.php", {"x": "y"})[0], 405)
+        self.assertEqual(self.call("/index.php/x")[0], 404)
+
+    def test_chess_js_is_the_pinned_file(self) -> None:
+        # chess.js 1.4.0, BSD-2-Clause, as unpkg.com serves it: the same
+        # checksum as in the fetch-assets.sh of Staunton.
+        content = (WWW / "assets" / "chess-1.4.0.js").read_bytes()
+        self.assertEqual(
+            hashlib.sha256(content).hexdigest(),
+            "76c7c34f0e2e9ab076521a5d6fe786a9cce537bb1b6f29d32a9c9970b5b232d2",
+        )
+        self.assertIn(
+            "./assets/chess-1.4.0.js", (WWW / "chess-module.js").read_text()
+        )

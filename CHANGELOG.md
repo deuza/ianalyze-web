@@ -71,5 +71,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `unavailable` when the worker is not running.
 - Requests sent by the page of another site are refused, on their
   `Origin` and `Sec-Fetch-Site` headers.
+- The page, `www/index.php`: the form with the questions of IAnalyze,
+  the wait with its progress bar, then the prompt with a button to copy
+  it, the archive to download and a button to erase the result.
+- The pasted game is read in the browser by chess.js 1.4.0, which gives
+  a summary of it and tells which questions it leaves open: the side,
+  the names and the time control are only asked when the game does not
+  give them. The server keeps the last word.
+- Usernames, rating, usual time control and annotator are kept in the
+  browser of the player for the next game, never on the server.
+- The page asks for the state every three seconds, warns before it is
+  left during an analysis, and takes an analysis back after a reload.
+- No inline script and no inline style: the page fits a content security
+  policy without `unsafe-inline`.
 
 [Unreleased]: https://github.com/deuza/ianalyze-web/commits/dev

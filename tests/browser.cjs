@@ -1,0 +1,288 @@
+/*
+ * browser.cjs - the page, driven in a real browser.
+ *
+ * Run by tests/test_browser.py, which starts the web front and the
+ * worker:
+ *
+ *     node tests/browser.cjs SCENARIO SITE [SCREENSHOT_DIR]
+ *
+ * It exits with 0 when the scenario went as expected, and writes the
+ * first failure on standard error otherwise. With a third argument, it
+ * leaves a screenshot of each view there.
+ */
+
+'use strict';
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const [scenario, site, shots] = process.argv.slice(2);
+
+const GAME = [
+    '[Event "Friendly game"]', '[Site "?"]', '[Date "2026.11.19"]',
+    '[Round "-"]', '[White "MyUsername"]', '[Black "Opponent"]',
+    '[Result "*"]', '',
+    '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 *', ''
+].join('\n');
+
+const ANONYMOUS = '[White "?"]\n[Black "?"]\n[Result "*"]\n\n1. e4 e5 *\n';
+
+async function shot(page, name) {
+    if (shots) {
+        await page.screenshot({ path: path.join(shots, name + '.png'), fullPage: true });
+    }
+}
+
+async function visible(page, selector) {
+    return page.locator(selector).isVisible();
+}
+
+/** Waits for the result view, whatever the time the worker takes. */
+async function untilResult(page) {
+    await page.locator('#result').waitFor({ state: 'visible', timeout: 60000 });
+}
+
+const scenarios = {
+    /* Archive route, from the paste to the erasing. */
+    async archive(page) {
+        await page.goto(site + '/index.php');
+        assert.equal(await visible(page, '#form'), true);
+        assert.equal(await visible(page, '#wait'), false);
+        assert.equal(await visible(page, '#result'), false);
+        // Without a game, every question is asked.
+        assert.equal(await visible(page, '#field-side'), true);
+        await shot(page, '1-form-empty');
+
+        await page.fill('#pgn', GAME);
+        await page.locator('#pgn-message.success').waitFor();
+        assert.equal(
+            await page.textContent('#pgn-message'),
+            'MyUsername - Opponent, *, 5 moves'
+        );
+        // Names and no username: the side is asked, the names are not.
+        assert.equal(await visible(page, '#field-side'), true);
+        assert.equal(await visible(page, '#field-opponent-name'), false);
+        assert.equal(await visible(page, '#field-game-time-control'), true);
+
+        await page.fill('#usernames', 'myusername');
+        await page.locator('#field-side').waitFor({ state: 'hidden' });
+        await page.fill('#rating', '1500');
+        await page.fill('#usual_time_control', '15+10');
+        await page.fill('#goal', 'the early queen sortie');
+        await shot(page, '2-form-filled');
+
+        await page.click('#submit');
+        await page.locator('#wait').waitFor({ state: 'visible' });
+        assert.equal(await visible(page, '#form'), false);
+        await untilResult(page);
+        assert.equal(await visible(page, '#wait'), false);
+        await shot(page, '4-result-archive');
+
+        const prompt = await page.inputValue('#prompt');
+        assert.match(prompt, /Prompt produced by ianalyze-web/);
+        assert.match(prompt, /in general: myusername/);
+        assert.match(prompt, /about 1500 Elo, declared by the player/);
+        assert.equal(await visible(page, '#download'), true);
+
+        await page.click('#copy');
+        await page.locator('#result-message.success').waitFor();
+        assert.equal(await page.textContent('#result-message'), 'Prompt copied.');
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), prompt);
+
+        const [download] = await Promise.all([
+            page.waitForEvent('download'),
+            page.click('#download')
+        ]);
+        assert.match(download.suggestedFilename(), /^analysis-game-\d{8}-\d{6}\.zip$/);
+        assert.equal(await download.failure(), null);
+
+        const id = await page.evaluate(() => sessionStorage.getItem('ianalyze-web.job'));
+        assert.match(id, /^[0-9a-f]{32}$/);
+        await page.click('#release');
+        await page.locator('#form').waitFor({ state: 'visible' });
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('ianalyze-web.job')), null);
+        // The game is still in the form, for another route for example.
+        assert.equal(await page.inputValue('#pgn'), GAME);
+        // The server has erased the result.
+        await page.waitForFunction(async (job) => {
+            const answer = await fetch('status.php?id=' + job);
+            return answer.status === 404;
+        }, id, { timeout: 15000 });
+    },
+
+    /* Prompt route: nothing to download. */
+    async prompt(page) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME);
+        await page.check('input[name="route"][value="prompt"]');
+        await page.click('#submit');
+        await untilResult(page);
+        assert.equal(await visible(page, '#download'), false);
+        assert.match(await page.inputValue('#prompt'), /1\. e4 e5 2\. Nf3 Nc6/);
+        assert.match(await page.textContent('#result-how'), /no attachment is needed/);
+        await shot(page, '5-result-prompt');
+    },
+
+    /* A game that is not one: warned in the page, refused by the server. */
+    async refused(page) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', '1. e4 e5 2. Ke3 *');
+        await page.locator('#pgn-message.error').waitFor();
+        assert.match(await page.textContent('#pgn-message'), /Ke3/);
+        // Unknown game: every question is asked.
+        assert.equal(await visible(page, '#field-opponent-name'), true);
+        await page.fill('#goal', 'kept after the refusal');
+        await page.click('#submit');
+        await page.locator('#alert').waitFor({ state: 'visible', timeout: 60000 });
+        assert.match(await page.textContent('#alert-text'), /Ke3/);
+        assert.equal(await visible(page, '#form'), true);
+        assert.equal(await page.inputValue('#goal'), 'kept after the refusal');
+        await shot(page, '6-refused');
+        await page.click('#alert-close');
+        assert.equal(await visible(page, '#alert'), false);
+
+        // Nothing given at all: the page says so, without asking the server.
+        await page.fill('#pgn', '   ');
+        await page.click('#submit');
+        assert.equal(await page.textContent('#alert-text'), 'Paste a game first.');
+
+        // Too large for the front: said at once.
+        await page.fill('#pgn', '1. e4 e5 ' + '{' + 'x'.repeat(200000) + '} *');
+        await page.click('#submit');
+        assert.equal(
+            await page.textContent('#alert-text'),
+            'This game is too large to be analyzed here.'
+        );
+    },
+
+    /* Questions that depend on the game, and the Lichess origin. */
+    async questions(page) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', ANONYMOUS);
+        await page.locator('#pgn-message.success').waitFor();
+        assert.equal(await page.textContent('#pgn-message'), '? - ?, *, 1 move');
+        for (const field of ['side', 'player-name', 'opponent-name', 'game-time-control']) {
+            assert.equal(await visible(page, '#field-' + field), true, field);
+        }
+        // A username fills the tag of the player: the name is not asked.
+        await page.fill('#usernames', 'Zoe');
+        await page.locator('#field-player-name').waitFor({ state: 'hidden' });
+        assert.equal(await visible(page, '#field-side'), true);
+
+        await page.fill('#pgn', GAME.replace('[Result "*"]', '[Result "*"]\n[TimeControl "600+5"]'));
+        await page.locator('#field-game-time-control').waitFor({ state: 'hidden' });
+
+        await page.check('input[name="origin"][value="lichess"]');
+        assert.equal(await visible(page, '#origin-pgn'), false);
+        assert.equal(await visible(page, '#source'), true);
+        assert.equal(await visible(page, '#field-side'), true);
+        await page.click('#submit');
+        assert.equal(
+            await page.textContent('#alert-text'),
+            'Give the address of a Lichess game first.'
+        );
+        await page.fill('#source', 'https://example.org/abcdefgh');
+        await page.click('#submit');
+        await page.locator('#alert-text:has-text("URL not recognized")').waitFor({ timeout: 60000 });
+    },
+
+    /* Settings kept in the browser, then forgotten. */
+    async settings(page) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', '1. e4 e5 2. Ke3 *');
+        await page.fill('#usernames', 'Zoe, zoe2');
+        await page.fill('#rating', '1450');
+        await page.fill('#annotator', 'Model (Maker)');
+        await page.fill('#goal', 'not kept');
+        await page.click('#submit');
+        await page.locator('#alert').waitFor({ state: 'visible', timeout: 60000 });
+
+        await page.goto(site + '/index.php');
+        assert.equal(await page.inputValue('#usernames'), 'Zoe, zoe2');
+        assert.equal(await page.inputValue('#rating'), '1450');
+        assert.equal(await page.inputValue('#annotator'), 'Model (Maker)');
+        assert.equal(await page.inputValue('#goal'), '');
+        await page.click('#forget');
+        assert.equal(await page.inputValue('#usernames'), '');
+        await page.goto(site + '/index.php');
+        assert.equal(await page.inputValue('#usernames'), '');
+    },
+
+    /* The wait, with an engine that never answers: progress, reload, busy. */
+    async waiting(page, context) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME);
+        await page.click('#submit');
+        await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
+        assert.match(await page.textContent('#wait-phase'), /move 1 of 9/);
+        assert.match(await page.textContent('#wait-message'), /Stockfish: ply 1\/9 \(e4\)/);
+        await shot(page, '3-wait');
+
+        // Another visitor: the server only runs one analysis.
+        const other = await context.newPage();
+        await other.goto(site + '/index.php');
+        await other.fill('#pgn', GAME);
+        await other.click('#submit');
+        await other.locator('#alert').waitFor({ state: 'visible' });
+        assert.match(await other.textContent('#alert-text'), /Another analysis is under way/);
+        assert.equal(await visible(other, '#form'), true);
+        await shot(other, '7-busy');
+        await other.close();
+
+        // A reload does not lose the analysis.
+        page.on('dialog', (dialog) => dialog.accept());
+        await page.reload();
+        await page.locator('#wait').waitFor({ state: 'visible' });
+        await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
+    },
+
+    /* The page, as the content security policy of the server wants it. */
+    async policy(page) {
+        const refused = [];
+        page.on('console', (message) => {
+            if (message.type() === 'error') {
+                refused.push(message.text());
+            }
+        });
+        await page.route('**/index.php', async (route) => {
+            const response = await route.fetch();
+            await route.fulfill({
+                response,
+                headers: Object.assign({}, response.headers(), {
+                    'content-security-policy':
+                        "default-src 'none'; script-src 'self'; style-src 'self'; "
+                        + "connect-src 'self'; form-action 'self'; base-uri 'none'; "
+                        + "frame-ancestors 'none'"
+                })
+            });
+        });
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME);
+        await page.locator('#pgn-message.success').waitFor();
+        await page.click('#submit');
+        await untilResult(page);
+        await page.click('#copy');
+        await page.locator('#result-message.success').waitFor();
+        assert.deepEqual(refused, []);
+    }
+};
+
+(async () => {
+    const browser = await chromium.launch();
+    const context = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: shots ? 2 : 1,
+        permissions: ['clipboard-read', 'clipboard-write'],
+        acceptDownloads: true
+    });
+    try {
+        assert.ok(scenarios[scenario], 'unknown scenario: ' + scenario);
+        await scenarios[scenario](await context.newPage(), context);
+    } catch (error) {
+        process.stderr.write(String(error && error.stack ? error.stack : error) + '\n');
+        process.exitCode = 1;
+    } finally {
+        await browser.close();
+    }
+})();

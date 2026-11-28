@@ -47,7 +47,7 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 3. Points d'entrée PHP (dépôt, état, téléchargement, accusé) et
    limites : fait.
 4. Interface façon Staunton (<https://github.com/deuza/staunton>),
-   chess.js, progression.
+   chess.js, progression : fait.
 5. Conf Apache dérivée de staunton.conf, unité systemd, durcissement.
 6. Essais sur chess.deuza.net, puis la documentation.
 
@@ -64,6 +64,10 @@ Tout répond en JSON sans cache, sauf le zip.
 | `download.php` | GET `id` | le zip ; n'efface rien |
 | `release.php` | POST `id` | accusé : le worker efface ; 409 pendant l'analyse |
 | `lib/exchange.php` | - | fonctions `iaw_*`, verrouillées par `IAW_ENTRY` |
+| `index.php` | GET | la page : formulaire, attente, résultat |
+| `app.js`, `style.css` | - | comportement et style, sans cadriciel ni jQuery |
+| `chess-module.js` | - | expose chess.js à `app.js` |
+| `assets/chess-1.4.0.js` | - | chess.js 1.4.0, BSD-2-Clause, le fichier de Staunton |
 
 - Champs de `submit.php` : `pgn` ou `source`, `route` (`zip` ou
   `prompt`), et les douze champs d'`ANSWER_FIELDS` (`answers.py`). Liste
@@ -73,6 +77,29 @@ Tout répond en JSON sans cache, sauf le zip.
 - Quatre points d'entrée et non trois : l'accusé est séparé du
   téléchargement, pour qu'un téléchargement coupé n'efface pas le zip,
   et parce que la route "prompt seul" n'a rien à télécharger.
+- La page : trois vues, une seule visible (attribut `hidden`). Aucun
+  script ni style en ligne, aucun attribut `style` ou `on...` : la CSP
+  du lot 5 sera `default-src 'none'; script-src 'self'; style-src
+  'self'; connect-src 'self'; form-action 'self'`, sans `img-src` ni
+  `style-src-attr`, que Staunton n'ouvre que pour chessboard.js. Un
+  test navigateur joue la page sous cette politique.
+- Pas d'échiquier (choix de l'utilisateur) : chess.js résume le PGN
+  collé ("Blancs - Noirs, résultat, N coups") et dit quelles questions
+  restent ouvertes. Camp, noms et cadence de la partie ne s'affichent
+  que si le PGN ne les donne pas ; sans PGN lisible, ou avec une adresse
+  Lichess, tout est demandé. Un PGN que chess.js refuse peut quand même
+  être envoyé : python-chess fait foi.
+- localStorage (`ianalyze-web.settings`) garde pseudos, niveau, cadence
+  habituelle et annotateur, avec un lien pour les oublier.
+  sessionStorage (`ianalyze-web.job`) garde l'identifiant de l'analyse
+  en cours : un rechargement de la page la reprend.
+- Interrogation toutes les 3 secondes. Chrome ralentit les minuteries
+  d'un onglet caché, jusqu'à un réveil par minute au bout de cinq
+  minutes (blog de Chrome sur la version 88, relu le 28 novembre 2026) :
+  `heartbeat_timeout` à 180 s le supporte, avec de la marge.
+- La somme SHA-256 de chess.js est épinglée dans `tests/test_front.py` ;
+  c'est celle du `fetch-assets.sh` de Staunton. Changer de version :
+  le fichier, l'import de `chess-module.js`, la somme.
 - `status.php` ne rend jamais un nom de fichier : le texte du prompt, et
   `archive` vrai ou faux.
 - Dossier d'échange : `/run/ianalyze-web`, ou la variable
@@ -175,9 +202,11 @@ Tout répond en JSON sans cache, sauf le zip.
   python-chess côté serveur, qui fait foi.
 - Le jeton Lichess est créé pour cette application seule.
 - Confirmé sur chess.deuza.net le 28 novembre 2026 : l'unité apache2
-  porte PrivateTmp=true et KillMode=mixed. À relever pour le lot 5 :
-  `systemctl cat php8.4-fpm`, le pool `www.conf`, `open_basedir` et
-  `disable_functions` de php-fpm.
+  porte PrivateTmp=true et KillMode=mixed. L'unité php8.4-fpm n'a aucun
+  cloisonnement (ni PrivateTmp ni ProtectSystem) ; le pool `www` tourne
+  en www-data:www-data, sur /run/php/php8.4-fpm.sock ; ni `open_basedir`
+  ni `disable_functions`. Au lot 5 : www-data rejoint le groupe
+  ianalyze-web, puis redémarrage de php8.4-fpm.
 
 ## Plateformes
 
@@ -244,6 +273,15 @@ avoir vérifié ce que tu n'as pas lancé.
 Les tests du front (`tests/test_front.py`) lancent `php -S` : ils sont
 sautés sans `php` en ligne de commande. Le bac à sable a PHP 8.3, le
 serveur PHP 8.4.
+
+Les tests du navigateur (`tests/test_browser.py`, scénarios dans
+`tests/browser.cjs`) pilotent Chromium par Playwright devant `php -S`
+et un vrai worker : sautés sans node ou sans Playwright, ils tournent
+dans le bac à sable, pas sur le serveur. Avec la variable
+`IANALYZE_WEB_SCREENSHOTS=<dossier>`, ils y laissent une capture de
+chaque vue : à envoyer à l'utilisateur dès que la page change. Sur
+`www/app.js` : `node --check` et eslint (`no-undef`, `no-unused-vars`,
+`eqeqeq`).
 
 Le code est mis en forme par `ruff format`, 79 colonnes.
 

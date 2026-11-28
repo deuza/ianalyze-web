@@ -1,0 +1,548 @@
+/*
+ * app.js - behaviour of the page.
+ *
+ * Three views, one visible at a time: the form, the wait, the result.
+ * The page talks to four entry points: submit.php drops the request,
+ * status.php gives the state of the analysis, download.php serves the
+ * archive, release.php tells the server that the result is fetched.
+ *
+ * Asking for the state is also what keeps the analysis alive: the
+ * server stops and erases an analysis whose page gives no news.
+ *
+ * No framework and no dependency, except chess.js, which only reads the
+ * pasted game for the comfort of the player: the server judges it.
+ */
+
+(function () {
+    'use strict';
+
+    /** Seconds between two questions to status.php. */
+    var POLL_SECONDS = 3;
+
+    /** Where the browser keeps the answers that do not depend on a game. */
+    var SETTINGS_KEY = 'ianalyze-web.settings';
+
+    /** Where it keeps the analysis under way, to survive a reload. */
+    var JOB_KEY = 'ianalyze-web.job';
+
+    /** Fields kept from one game to the next. */
+    var SETTINGS_FIELDS = ['usernames', 'rating', 'usual_time_control', 'annotator'];
+
+    /** Fields sent as they are when they are not empty. */
+    var TEXT_FIELDS = SETTINGS_FIELDS.concat([
+        'player_name', 'opponent_name', 'game_time_control',
+        'scope', 'goal', 'context', 'comments'
+    ]);
+
+    var form = document.getElementById('form');
+    var views = {
+        form: form,
+        wait: document.getElementById('wait'),
+        result: document.getElementById('result')
+    };
+
+    /** Identifier of the analysis under way, null when there is none. */
+    var job = null;
+    var pollTimer = null;
+    var pgnTimer = null;
+
+    function byId(id) {
+        return document.getElementById(id);
+    }
+
+    // -----------------------------------------------------------------
+    // Views and messages
+    // -----------------------------------------------------------------
+
+    function show(name) {
+        Object.keys(views).forEach(function (key) {
+            views[key].hidden = key !== name;
+        });
+        window.scrollTo(0, 0);
+    }
+
+    function alertPlayer(text) {
+        byId('alert-text').textContent = text;
+        byId('alert').hidden = false;
+    }
+
+    function closeAlert() {
+        byId('alert').hidden = true;
+    }
+
+    function setMessage(id, text, kind) {
+        var node = byId(id);
+        node.textContent = text;
+        node.className = 'message' + (kind ? ' ' + kind : '');
+    }
+
+    // -----------------------------------------------------------------
+    // Storage: nothing here is required, a browser that refuses it
+    // simply remembers nothing.
+    // -----------------------------------------------------------------
+
+    function store(area, key, value) {
+        try {
+            if (value === null) {
+                area.removeItem(key);
+            } else {
+                area.setItem(key, value);
+            }
+        } catch {
+            // Storage disabled or full: the page works without it.
+        }
+    }
+
+    function recall(area, key) {
+        try {
+            return area.getItem(key);
+        } catch {
+            return null;
+        }
+    }
+
+    function saveSettings() {
+        var settings = {};
+        SETTINGS_FIELDS.forEach(function (name) {
+            settings[name] = byId(name).value.trim();
+        });
+        store(window.localStorage, SETTINGS_KEY, JSON.stringify(settings));
+    }
+
+    function loadSettings() {
+        var settings;
+        try {
+            settings = JSON.parse(recall(window.localStorage, SETTINGS_KEY) || '{}');
+        } catch {
+            return;
+        }
+        if (!settings || typeof settings !== 'object') {
+            return;
+        }
+        SETTINGS_FIELDS.forEach(function (name) {
+            if (typeof settings[name] === 'string') {
+                byId(name).value = settings[name];
+            }
+        });
+    }
+
+    function forgetSettings() {
+        store(window.localStorage, SETTINGS_KEY, null);
+        SETTINGS_FIELDS.forEach(function (name) {
+            byId(name).value = '';
+        });
+        describeGame();
+    }
+
+    // -----------------------------------------------------------------
+    // The pasted game: a summary, and the questions it leaves open
+    // -----------------------------------------------------------------
+
+    function origin() {
+        return form.elements.origin.value;
+    }
+
+    /** Words of a name, ignoring case: the rule of the server. */
+    function nameWords(name) {
+        return name.normalize('NFC').toLowerCase().split(/[\s,]+/).filter(Boolean);
+    }
+
+    /** True if the tag carries one of the usernames, as a run of words. */
+    function isUsername(tag, usernames) {
+        var words = nameWords(tag);
+        return usernames.some(function (username) {
+            var wanted = nameWords(username);
+            var i;
+            if (!wanted.length) {
+                return false;
+            }
+            for (i = 0; i + wanted.length <= words.length; i += 1) {
+                if (words.slice(i, i + wanted.length).join(' ') === wanted.join(' ')) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    function isEmptyTag(value) {
+        return value === undefined || value.trim() === '' || value.trim() === '?';
+    }
+
+    /**
+     * Shows the questions that the game leaves open. Without a game that
+     * could be read, all of them are asked: the server will sort it out.
+     *
+     * @param {Object|null} headers Tags of the game, null when unknown.
+     */
+    function askWhatIsMissing(headers) {
+        var usernames = byId('usernames').value.split(',').map(function (name) {
+            return name.trim();
+        }).filter(Boolean);
+        var white = headers ? (headers.White || '') : '';
+        var black = headers ? (headers.Black || '') : '';
+        var control = headers ? (headers.TimeControl || '').trim() : '';
+        var sideKnown = headers !== null
+            && isUsername(white, usernames) !== isUsername(black, usernames);
+
+        byId('field-side').hidden = sideKnown;
+        byId('field-player-name').hidden = headers !== null
+            && (sideKnown || usernames.length > 0
+                || (!isEmptyTag(headers.White) && !isEmptyTag(headers.Black)));
+        byId('field-opponent-name').hidden = headers !== null
+            && !isEmptyTag(headers.White) && !isEmptyTag(headers.Black);
+        byId('field-game-time-control').hidden = headers !== null
+            && control !== '' && control !== '?' && control !== '-';
+    }
+
+    /** Reads the pasted game with chess.js and says what it found. */
+    function describeGame() {
+        var text = byId('pgn').value;
+        var game;
+        var headers;
+        var moves;
+
+        if (origin() !== 'pgn') {
+            askWhatIsMissing(null);
+            return;
+        }
+        if (text.trim() === '') {
+            setMessage('pgn-message', '', '');
+            askWhatIsMissing(null);
+            return;
+        }
+        if (typeof window.Chess !== 'function') {
+            // chess.js did not load: the server will judge the game.
+            setMessage('pgn-message', '', '');
+            askWhatIsMissing(null);
+            return;
+        }
+        try {
+            game = new window.Chess();
+            game.loadPgn(text);
+            headers = game.getHeaders();
+            moves = game.history().length;
+        } catch (error) {
+            setMessage(
+                'pgn-message',
+                'This does not read as a game: ' + error.message
+                    + '. You can still send it, the server will have the last word.',
+                'error'
+            );
+            askWhatIsMissing(null);
+            return;
+        }
+        if (moves === 0) {
+            setMessage('pgn-message', 'No move found in this text.', 'error');
+            askWhatIsMissing(null);
+            return;
+        }
+        setMessage(
+            'pgn-message',
+            (headers.White || '?') + ' - ' + (headers.Black || '?')
+                + ', ' + (headers.Result || '*')
+                + ', ' + Math.ceil(moves / 2) + (moves > 2 ? ' moves' : ' move'),
+            'success'
+        );
+        askWhatIsMissing(headers);
+    }
+
+    function describeGameSoon() {
+        window.clearTimeout(pgnTimer);
+        pgnTimer = window.setTimeout(describeGame, 300);
+    }
+
+    function switchOrigin() {
+        var pasted = origin() === 'pgn';
+        byId('origin-pgn').hidden = !pasted;
+        byId('origin-lichess').hidden = pasted;
+        describeGame();
+    }
+
+    // -----------------------------------------------------------------
+    // Deposit
+    // -----------------------------------------------------------------
+
+    function buildRequest() {
+        var fields = new URLSearchParams();
+        var side = form.elements.side.value;
+
+        if (origin() === 'pgn') {
+            fields.set('pgn', byId('pgn').value);
+        } else {
+            fields.set('source', byId('source').value.trim());
+        }
+        fields.set('route', form.elements.route.value);
+        TEXT_FIELDS.forEach(function (name) {
+            var node = byId(name);
+            var value = node.value.trim();
+            // A question that is not shown was answered by the game.
+            if (value !== '' && !(node.closest('.field') || {}).hidden) {
+                fields.set(name, value);
+            }
+        });
+        if (side !== '' && !byId('field-side').hidden) {
+            fields.set('side', side);
+        }
+        return fields;
+    }
+
+    function submit(event) {
+        var button = byId('submit');
+
+        event.preventDefault();
+        closeAlert();
+        if (origin() === 'pgn' && byId('pgn').value.trim() === '') {
+            alertPlayer('Paste a game first.');
+            return;
+        }
+        if (origin() === 'lichess' && byId('source').value.trim() === '') {
+            alertPlayer('Give the address of a Lichess game first.');
+            return;
+        }
+        // The bound of the front, known before the journey: the server
+        // would refuse the game all the same.
+        if (origin() === 'pgn'
+                && new window.TextEncoder().encode(byId('pgn').value).length
+                    > Number(form.dataset.pgnMax)) {
+            alertPlayer('This game is too large to be analyzed here.');
+            return;
+        }
+        saveSettings();
+        button.disabled = true;
+        window.fetch('submit.php', {
+            method: 'POST',
+            body: buildRequest(),
+            credentials: 'same-origin',
+            cache: 'no-store'
+        }).then(function (response) {
+            return response.json().then(function (answer) {
+                return { code: response.status, answer: answer };
+            });
+        }).then(function (got) {
+            button.disabled = false;
+            if (got.code === 202 && typeof got.answer.id === 'string') {
+                startWaiting(got.answer.id);
+            } else if (got.answer.status === 'busy') {
+                alertPlayer('Another analysis is under way on the server, '
+                    + 'and it only runs one at a time. Try again in a few minutes.');
+            } else if (got.answer.status === 'unavailable') {
+                alertPlayer('The analysis service is not available right now. '
+                    + 'Try again later.');
+            } else {
+                alertPlayer(got.answer.message || 'The request was refused.');
+            }
+        }).catch(function () {
+            button.disabled = false;
+            alertPlayer('The server could not be reached. Check your connection, then try again.');
+        });
+    }
+
+    // -----------------------------------------------------------------
+    // Wait
+    // -----------------------------------------------------------------
+
+    function startWaiting(id) {
+        job = id;
+        store(window.sessionStorage, JOB_KEY, id);
+        byId('wait-phase').textContent = 'Waiting for the server.';
+        byId('wait-bar').max = 1;
+        byId('wait-bar').value = 0;
+        setMessage('wait-message', '', '');
+        show('wait');
+        poll();
+    }
+
+    function stopWaiting() {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+    }
+
+    function forgetJob() {
+        stopWaiting();
+        job = null;
+        store(window.sessionStorage, JOB_KEY, null);
+    }
+
+    function backToForm(text) {
+        forgetJob();
+        show('form');
+        if (text) {
+            alertPlayer(text);
+        }
+    }
+
+    function showProgress(state) {
+        var bar = byId('wait-bar');
+
+        if (state.phase === 'stockfish' && state.total > 0) {
+            byId('wait-phase').textContent = 'Stockfish evaluates the game: move '
+                + state.done + ' of ' + state.total + '. This is the longest part.';
+            bar.max = state.total;
+            // The move under way is not finished yet.
+            bar.value = Math.max(0, state.done - 1);
+        } else if (state.phase === 'explorer') {
+            byId('wait-phase').textContent = 'Opening statistics: move '
+                + state.done + ' of ' + state.total + ' at most.';
+            bar.max = 1;
+            bar.value = 0;
+        } else {
+            byId('wait-phase').textContent = 'The analysis is starting.';
+        }
+        setMessage('wait-message', state.message || '', '');
+    }
+
+    function showResult(state) {
+        var withArchive = state.archive === true;
+
+        stopWaiting();
+        byId('prompt').value = state.prompt;
+        byId('download').hidden = !withArchive;
+        byId('download').href = 'download.php?id=' + encodeURIComponent(job);
+        byId('result-how').textContent = withArchive
+            ? 'Download the archive, then paste this prompt into a conversation '
+                + 'with an AI, with the archive as an attachment.'
+            : 'Paste this prompt into a conversation with an AI: it carries '
+                + 'the game and the evaluations, no attachment is needed.';
+        setMessage('result-message', '', '');
+        show('result');
+    }
+
+    function handleState(code, state) {
+        if (code === 404 || state.status === 'unknown') {
+            backToForm('This analysis is no longer on the server: it was interrupted '
+                + 'because the page stopped asking for news, or its result has expired.');
+        } else if (state.status === 'done') {
+            showResult(state);
+        } else if (state.status === 'refused') {
+            backToForm(state.message || 'The request was refused.');
+        } else if (state.status === 'failed') {
+            backToForm('The server could not complete the analysis. Try again later.');
+        } else {
+            if (state.status === 'running') {
+                showProgress(state);
+            }
+            pollTimer = window.setTimeout(poll, POLL_SECONDS * 1000);
+        }
+    }
+
+    function poll() {
+        var asked = job;
+
+        if (asked === null) {
+            return;
+        }
+        window.fetch('status.php?id=' + encodeURIComponent(asked), {
+            credentials: 'same-origin',
+            cache: 'no-store'
+        }).then(function (response) {
+            return response.json().then(function (state) {
+                return { code: response.status, state: state };
+            });
+        }).then(function (got) {
+            if (job === asked) {
+                handleState(got.code, got.state);
+            }
+        }).catch(function () {
+            // The network, or an answer that is not JSON: the analysis
+            // goes on, the page simply asks again.
+            if (job === asked) {
+                setMessage('wait-message', 'Connection lost, trying again...', 'error');
+                pollTimer = window.setTimeout(poll, POLL_SECONDS * 1000);
+            }
+        });
+    }
+
+    // -----------------------------------------------------------------
+    // Result
+    // -----------------------------------------------------------------
+
+    function copyPrompt() {
+        var area = byId('prompt');
+
+        function copied() {
+            setMessage('result-message', 'Prompt copied.', 'success');
+        }
+
+        function copyBySelection() {
+            area.focus();
+            area.select();
+            if (document.execCommand('copy')) {
+                copied();
+            } else {
+                setMessage('result-message',
+                    'The prompt is selected: copy it with Ctrl+C.', '');
+            }
+        }
+
+        if (window.navigator.clipboard && window.navigator.clipboard.writeText) {
+            window.navigator.clipboard.writeText(area.value).then(copied, copyBySelection);
+        } else {
+            copyBySelection();
+        }
+    }
+
+    function release() {
+        var fields = new URLSearchParams();
+        var button = byId('release');
+
+        if (job === null) {
+            return;
+        }
+        fields.set('id', job);
+        button.disabled = true;
+        window.fetch('release.php', {
+            method: 'POST',
+            body: fields,
+            credentials: 'same-origin',
+            cache: 'no-store'
+        }).then(function () {
+            button.disabled = false;
+            byId('prompt').value = '';
+            backToForm('');
+        }).catch(function () {
+            button.disabled = false;
+            setMessage('result-message',
+                'The server could not be reached. The result will be erased '
+                    + 'by itself in a quarter of an hour.', 'error');
+        });
+    }
+
+    // -----------------------------------------------------------------
+    // Start
+    // -----------------------------------------------------------------
+
+    form.addEventListener('submit', submit);
+    byId('pgn').addEventListener('input', describeGameSoon);
+    byId('usernames').addEventListener('input', describeGameSoon);
+    byId('forget').addEventListener('click', forgetSettings);
+    byId('alert-close').addEventListener('click', closeAlert);
+    byId('copy').addEventListener('click', copyPrompt);
+    byId('release').addEventListener('click', release);
+    Array.prototype.forEach.call(form.elements.origin, function (radio) {
+        radio.addEventListener('change', switchOrigin);
+    });
+
+    // Leaving the page during the wait loses the analysis: the browser
+    // asks for a confirmation.
+    window.addEventListener('beforeunload', function (event) {
+        if (job !== null && pollTimer !== null) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
+
+    loadSettings();
+    switchOrigin();
+    // chess.js arrives as a module, after this script: the game that the
+    // browser kept in the form is read once everything is loaded.
+    window.addEventListener('load', describeGame);
+
+    // An analysis left under way by a reload of the page is taken back.
+    (function () {
+        var kept = recall(window.sessionStorage, JOB_KEY);
+        if (kept && /^[0-9a-f]{32}$/.test(kept)) {
+            startWaiting(kept);
+        }
+    }());
+}());
