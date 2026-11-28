@@ -50,7 +50,7 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 4. Interface façon Staunton (<https://github.com/deuza/staunton>),
    chess.js, progression : fait.
 5. Conf Apache dérivée de staunton.conf, unité systemd, durcissement :
-   livré, à valider par l'utilisateur sur chess.deuza.net.
+   fait, en service sur chess.deuza.net depuis le 28 novembre 2026.
 6. Essais sur chess.deuza.net, puis la documentation.
 
 ## Front PHP (`www/`)
@@ -183,6 +183,21 @@ Tout répond en JSON sans cache, sauf le zip.
   signale que le binaire absent), Apache 2.4.71 et PHP 8.4 de Trixie.
 - Un refus ou une panne est oublié par le serveur dès que la page l'a
   lu (`release.php`), comme un résultat.
+- Validé sur chess.deuza.net le 28 novembre 2026, par l'utilisateur :
+  l'unité tourne sous son systemd (257), durcissement compris ; droits
+  conformes (www-data écrit dans `incoming/`, lit `jobs/`, n'entre pas
+  dans `work/`) ; Staunton toujours servi. Première analyse par le
+  navigateur, route zip, réglages par défaut (profondeur 18, 2 fils) :
+  9 demi-coups en 31 secondes, explorateur compris ; zip relu ici
+  (9 réponses de l'explorateur, 9 évaluations à profondeur 18, aucun
+  jeton dedans) ; journal sans coup ni nom ; dossier d'échange vide
+  après coup. La VM est donc bien plus rapide que le Pi 4 : la mesure
+  sur une longue partie reste à faire au lot 6.
+- Le serveur pose ailleurs un second en-tête CSP, `frame-ancestors
+  'self'`, hors de notre conf : sans effet, le nôtre est plus strict.
+- Les points d'entrée en GET acceptent aussi HEAD : `curl -I` et les
+  sondes de supervision l'envoient. Défaut vu à l'installation, où la
+  page répondait 405 au contrôle par `curl -sI`.
 
 ## Dossier d'échange
 

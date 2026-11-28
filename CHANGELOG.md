@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   IAnalyze showed: only Claude made full use of the archive, and the
   short prompt is the fallback for the other AIs. The name links to
   <https://claude.ai/>.
+- The page and the entry points read by GET also answer HEAD, which
+  probes and `curl -I` send.
 - A refused or failed request is forgotten by the server as soon as the
   page has read its outcome, like a result.
 - What it takes to put the application into service, in `deploy/`: the

@@ -122,11 +122,17 @@ function iaw_expect(string $method): void
     if ($pathInfo !== '') {
         iaw_refuse('Not found.', 404);
     }
-    if (($_SERVER['REQUEST_METHOD'] ?? '') !== $method) {
+    $received = $_SERVER['REQUEST_METHOD'] ?? '';
+    // HEAD is GET without the body: probes and "curl -I" send it, and the
+    // web server drops the body by itself.
+    if ($received === 'HEAD' && $method === 'GET') {
+        return;
+    }
+    if ($received !== $method) {
         iaw_json(
             405,
             ['status' => 'error', 'message' => 'Method not allowed.'],
-            ['Allow' => $method]
+            ['Allow' => $method === 'GET' ? 'GET, HEAD' : $method]
         );
     }
 }

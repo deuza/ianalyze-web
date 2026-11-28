@@ -242,14 +242,28 @@ class Limits(FrontCase):
         for path, method, allowed in (
             ("/submit.php", "GET", "POST"),
             ("/release.php", "GET", "POST"),
-            ("/status.php?id=" + "0" * 32, "POST", "GET"),
-            ("/download.php?id=" + "0" * 32, "POST", "GET"),
-            ("/status.php?id=" + "0" * 32, "DELETE", "GET"),
+            ("/status.php?id=" + "0" * 32, "POST", "GET, HEAD"),
+            ("/download.php?id=" + "0" * 32, "POST", "GET, HEAD"),
+            ("/status.php?id=" + "0" * 32, "DELETE", "GET, HEAD"),
+            ("/submit.php", "HEAD", "POST"),
         ):
             with self.subTest(path=path, method=method):
                 code, headers, _body = self.call(path, method=method)
                 self.assertEqual(code, 405)
                 self.assertEqual(headers["Allow"], allowed)
+
+    def test_head_is_get_without_the_body(self) -> None:
+        # What a probe, or "curl -I", sends.
+        self.worker()
+        for path, code in (
+            ("/", 200),
+            ("/index.php", 200),
+            ("/status.php?id=" + "0" * 32, 404),
+            ("/download.php?id=" + "0" * 32, 404),
+        ):
+            with self.subTest(path=path):
+                answered, _headers, body = self.call(path, method="HEAD")
+                self.assertEqual((answered, body), (code, b""))
 
     def test_nothing_after_the_name_of_a_script(self) -> None:
         self.worker()
