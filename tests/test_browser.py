@@ -85,6 +85,9 @@ class Browser(FrontCase):
     def test_page_under_the_content_security_policy(self) -> None:
         self.play("policy")
 
+    def test_archive_under_the_content_security_policy(self) -> None:
+        self.play("policyArchive")
+
 
 if __name__ == "__main__":
     unittest.main()

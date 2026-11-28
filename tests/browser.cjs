@@ -43,6 +43,22 @@ async function untilResult(page) {
     await page.locator('#result').waitFor({ state: 'visible', timeout: 60000 });
 }
 
+/** Serves the page under the content security policy of the server. */
+async function underPolicy(page) {
+    await page.route('**/index.php', async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({
+            response,
+            headers: Object.assign({}, response.headers(), {
+                'content-security-policy':
+                    "default-src 'none'; script-src 'self'; style-src 'self'; "
+                    + "connect-src 'self'; form-action 'self'; base-uri 'none'; "
+                    + "frame-ancestors 'none'"
+            })
+        });
+    });
+}
+
 const scenarios = {
     /* Archive route, from the paste to the erasing. */
     async archive(page) {
@@ -72,10 +88,15 @@ const scenarios = {
         await page.fill('#goal', 'the early queen sortie');
         await shot(page, '2-form-filled');
 
+        // The archive comes by itself once the analysis is done.
+        const handed = page.waitForEvent('download', { timeout: 60000 });
         await page.click('#submit');
         await page.locator('#wait').waitFor({ state: 'visible' });
         assert.equal(await visible(page, '#form'), false);
         await untilResult(page);
+        const first = await handed;
+        assert.match(first.suggestedFilename(), /^analysis-game-\d{8}-\d{6}\.zip$/);
+        assert.equal(await first.failure(), null);
         assert.equal(await visible(page, '#wait'), false);
         await shot(page, '4-result-archive');
 
@@ -92,7 +113,7 @@ const scenarios = {
 
         // The page has taken the archive, and the server has erased
         // everything: the result only exists here.
-        await page.locator('#download:has-text("Save the archive")').waitFor();
+        await page.locator('#download:has-text("Save the archive again")').waitFor();
         const id = prompt.match(/analysis-game-\d{8}-\d{6}/)[0];
         assert.equal(await page.evaluate(() => sessionStorage.getItem('ianalyze-web.job')), null);
         assert.match(await page.getAttribute('#download', 'href'), /^blob:/);
@@ -258,18 +279,7 @@ const scenarios = {
                 refused.push(message.text());
             }
         });
-        await page.route('**/index.php', async (route) => {
-            const response = await route.fetch();
-            await route.fulfill({
-                response,
-                headers: Object.assign({}, response.headers(), {
-                    'content-security-policy':
-                        "default-src 'none'; script-src 'self'; style-src 'self'; "
-                        + "connect-src 'self'; form-action 'self'; base-uri 'none'; "
-                        + "frame-ancestors 'none'"
-                })
-            });
-        });
+        await underPolicy(page);
         await page.goto(site + '/index.php');
         await page.fill('#pgn', GAME);
         await page.locator('#pgn-message.success').waitFor();
@@ -277,8 +287,25 @@ const scenarios = {
         await untilResult(page);
         await page.click('#copy');
         await page.locator('#result-message.success').waitFor();
-        // The archive held by the page is saved under the policy too.
-        await page.locator('#download:has-text("Save the archive")').waitFor();
+        assert.deepEqual(refused, []);
+    },
+
+    /* The archive is handed over, and saved again, under the policy. */
+    async policyArchive(page) {
+        const refused = [];
+        page.on('console', (message) => {
+            if (message.type() === 'error') {
+                refused.push(message.text());
+            }
+        });
+        await underPolicy(page);
+        const handed = page.waitForEvent('download', { timeout: 60000 });
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME);
+        await page.click('#submit');
+        await untilResult(page);
+        assert.equal(await (await handed).failure(), null);
+        await page.locator('#download:has-text("Save the archive again")').waitFor();
         const [download] = await Promise.all([
             page.waitForEvent('download'),
             page.click('#download')

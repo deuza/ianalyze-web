@@ -90,6 +90,21 @@ Tout répond en JSON sans cache, sauf le zip.
   n'existe plus que dans la page, qui le dit et demande confirmation
   avant d'être fermée ou rechargée. Si le zip ne peut pas être pris, le
   lien retombe sur `download.php` et `result_ttl` efface.
+- Le zip est remis d'office au navigateur dès qu'il est pris (clic
+  programmé sur le lien) : le joueur l'a demandé, il n'a pas à le
+  réclamer. Le lien reste, "Save the archive again", pour un navigateur
+  qui aurait retenu le téléchargement. Que le navigateur demande où
+  enregistrer ou range le fichier dans les téléchargements dépend de
+  ses réglages, pas de la page.
+- Sous le choix de la route, un mot pour Claude, voulu par
+  l'utilisateur et tenu à ce que docs/TRIALS.md d'IAnalyze établit :
+  avec l'archive, seul Claude a rendu à chaque essai un PGN sans échec
+  au vérificateur (20, 26 et 27 novembre 2026) ; ses récits ne sont pas
+  sans erreur pour autant, et les autres LLM n'ont été essayés que sur
+  leurs offres gratuites. Ne pas écrire "sans erreur". Les chiffres
+  cités viennent de Stockfish. Pas de lien vers TRIALS.md tant qu'il
+  n'est pas vérifiable depuis le bac à sable (github.com y répond 403
+  pour ce dépôt).
 - Qui fait foi sur le PGN : le serveur, jamais chess.js, qu'un curl
   contourne. python-chess laisse passer un coup illégal sans rien dire,
   mais le coeur ne s'y fie pas : `check_lexicon` passe avant lui, et

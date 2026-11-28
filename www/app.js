@@ -441,8 +441,13 @@
         }).then(function (blob) {
             archiveUrl = window.URL.createObjectURL(blob);
             link.href = archiveUrl;
-            link.textContent = 'Save the archive';
+            link.textContent = 'Save the archive again';
             link.classList.remove('btn-waiting');
+            // The player asked for the archive: it is handed over at
+            // once, as a download, without waiting for a click. The link
+            // stays, for a browser that held the download back or a
+            // player who lost the file.
+            link.click();
         });
     }
 
@@ -458,8 +463,8 @@
         link.textContent = 'Fetching the archive...';
         link.classList.add('btn-waiting');
         byId('result-how').textContent = withArchive
-            ? 'Save the archive, then paste this prompt into a conversation '
-                + 'with an AI, with the archive as an attachment.'
+            ? 'Your browser saves the archive. Paste this prompt into a '
+                + 'conversation with an AI, with the archive as an attachment.'
             : 'Paste this prompt into a conversation with an AI: it carries '
                 + 'the game and the evaluations, no attachment is needed.';
         setMessage('result-message', '', '');

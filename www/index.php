@@ -169,6 +169,15 @@ header('X-Content-Type-Options: nosniff');
                 <label><input type="radio" name="route" value="prompt">
                     A short prompt alone, to be pasted as it is</label>
             </div>
+            <p class="hint">
+                In the trials of IAnalyze, only Claude (Anthropic) made
+                full use of the archive: each time, it returned an
+                annotated game that passed every check. The short prompt
+                is the fallback for the other AIs, which do rather well
+                with it. Their stories are sometimes fanciful, but the
+                figures come from Stockfish, not from them: trust the
+                figures.
+            </p>
         </section>
 
         <p class="warning">
@@ -214,15 +223,15 @@ header('X-Content-Type-Options: nosniff');
             <textarea id="prompt" rows="16" readonly spellcheck="false"></textarea>
             <div class="toolbar">
                 <button type="button" id="copy" class="btn btn-info">Copy the prompt</button>
-                <a id="download" class="btn btn-success" download hidden>Save the archive</a>
+                <a id="download" class="btn btn-success" download hidden>Save the archive again</a>
                 <button type="button" id="another" class="btn btn-neutral">Analyze another game</button>
             </div>
             <p class="message" id="result-message" role="status"></p>
         </section>
         <p class="warning">
             Your result is no longer on the server: it only exists in
-            this page. Copy the prompt and save the archive before you
-            close or reload it.
+            this page. Copy the prompt, and check that the archive is
+            saved, before you close or reload it.
         </p>
     </div>
 </div>

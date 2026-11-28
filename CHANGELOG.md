@@ -78,6 +78,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the prompt and the archive at once, then has the server erase them.
   The result then only exists in the page, which warns before it is
   closed or reloaded.
+- The archive is handed to the browser as a download as soon as the
+  analysis is done, without a click; a link saves it again.
+- Under the choice of the route, the page says what the trials of
+  IAnalyze showed: only Claude made full use of the archive, and the
+  short prompt is the fallback for the other AIs.
 - The pasted game is read in the browser by chess.js 1.4.0, which gives
   a summary of it and tells which questions it leaves open: the side,
   the names and the time control are only asked when the game does not
