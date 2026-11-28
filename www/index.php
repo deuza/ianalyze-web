@@ -170,7 +170,9 @@ header('X-Content-Type-Options: nosniff');
                     A short prompt alone, to be pasted as it is</label>
             </div>
             <p class="hint">
-                In the trials of IAnalyze, only Claude (Anthropic) made
+                In the trials of IAnalyze, only
+                <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Claude</a>
+                (Anthropic) made
                 full use of the archive: each time, it returned an
                 annotated game that passed every check. The short prompt
                 is the fallback for the other AIs, which do rather well

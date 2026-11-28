@@ -438,6 +438,19 @@ class Page(FrontCase):
         self.assertIn('data-answer-max="255"', page)
         self.assertIn('data-pgn-max="200000"', page)
 
+    def test_link_to_claude_leaks_nothing(self) -> None:
+        page = self.call("/index.php")[2].decode("utf-8")
+        links = re.findall(r"<a [^>]*claude\.ai[^>]*>", page)
+        self.assertEqual(
+            links,
+            [
+                (
+                    '<a href="https://claude.ai/" target="_blank" '
+                    'rel="noopener noreferrer">'
+                )
+            ],
+        )
+
     def test_page_only(self) -> None:
         self.assertEqual(self.call("/index.php", {"x": "y"})[0], 405)
         self.assertEqual(self.call("/index.php/x")[0], 404)

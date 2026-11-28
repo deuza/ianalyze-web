@@ -1,0 +1,74 @@
+# ianalyze-web: the worker.
+#
+# It serves one analysis at a time from /run/ianalyze-web, where the web
+# front drops its requests. It alone runs Stockfish and reads the
+# Lichess token.
+#
+# Installation:
+#
+#     cp deploy/systemd/ianalyze-web.service /etc/systemd/system/
+#     systemctl daemon-reload
+#     systemctl enable --now ianalyze-web
+
+[Unit]
+Description=ianalyze-web worker: one chess game analysis at a time
+Documentation=https://github.com/deuza/ianalyze-web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ianalyze-web
+Group=ianalyze-web
+WorkingDirectory=/opt/ianalyze-web/app
+ExecStart=/opt/ianalyze-web/venv/bin/python -m ianalyze_web worker --config /etc/ianalyze-web/ianalyze-web.ini
+
+# The exchange directory: created when the service starts, removed when
+# it stops, whatever happened. Nothing of a game outlives the service.
+# The user of the web server enters it as a member of the group.
+RuntimeDirectory=ianalyze-web
+RuntimeDirectoryMode=0750
+UMask=0027
+
+# Nothing is written in the repository, not even compiled Python, and
+# what the worker tells the journal comes out at once.
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+
+# A little ahead of the rest when the processors are disputed: the
+# analysis is what takes time here, the pages cost next to nothing.
+Nice=-5
+
+# The engine belongs to the control group of the service: it goes away
+# with it. The worker first gets the time to stop its collection.
+KillMode=control-group
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+
+# Hardening. The service only writes in its runtime directory, and only
+# needs the network: the explorer and the games of Lichess.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# RestrictSUIDSGID is left out on purpose: the worker sets the setgid
+# bit on incoming/, so that the files of the web server get its group.
+
+[Install]
+WantedBy=multi-user.target

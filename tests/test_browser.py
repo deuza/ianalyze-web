@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -12,6 +13,15 @@ from .helpers import TESTS
 from .test_front import FrontCase
 
 NODE = shutil.which("node")
+
+#: The content security policy that the server sets on the page: the
+#: browser plays the page under this very one.
+POLICY = re.search(
+    r'Header always set Content-Security-Policy "([^"]+)"',
+    (TESTS.parent / "deploy" / "apache2" / "ianalyze-web.conf").read_text(
+        encoding="utf-8"
+    ),
+)
 
 #: Directory that receives a screenshot of each view, when it is named.
 SCREENSHOTS = os.environ.get("IANALYZE_WEB_SCREENSHOTS")
@@ -49,12 +59,14 @@ class Browser(FrontCase):
             command = [NODE, str(TESTS / "browser.cjs"), scenario, self.site]
             if SCREENSHOTS:
                 command.append(SCREENSHOTS)
+            assert POLICY is not None
             played = subprocess.run(
                 command,
                 capture_output=True,
                 text=True,
                 timeout=180,
                 check=False,
+                env=dict(os.environ, IANALYZE_WEB_CSP=POLICY.group(1)),
             )
         finally:
             stop.set()
@@ -72,6 +84,8 @@ class Browser(FrontCase):
 
     def test_refused_game(self) -> None:
         self.play("refused")
+        # The page had the server forget the refused request too.
+        self.assertEqual(self.leftovers(), [])
 
     def test_questions_follow_the_game(self) -> None:
         self.play("questions")

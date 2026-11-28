@@ -82,7 +82,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   analysis is done, without a click; a link saves it again.
 - Under the choice of the route, the page says what the trials of
   IAnalyze showed: only Claude made full use of the archive, and the
-  short prompt is the fallback for the other AIs.
+  short prompt is the fallback for the other AIs. The name links to
+  <https://claude.ai/>.
+- A refused or failed request is forgotten by the server as soon as the
+  page has read its outcome, like a result.
+- What it takes to put the application into service, in `deploy/`: the
+  Apache configuration (alias `/ianalyze-web`, hardening headers, a
+  content security policy without `unsafe-inline`), the systemd unit of
+  the worker (dedicated user, runtime directory removed when the service
+  stops, hardening), the settings file with every default, and
+  `INSTALL.md`, the steps one by one.
 - The pasted game is read in the browser by chess.js 1.4.0, which gives
   a summary of it and tells which questions it leaves open: the side,
   the names and the time control are only asked when the game does not

@@ -45,15 +45,15 @@ async function untilResult(page) {
 
 /** Serves the page under the content security policy of the server. */
 async function underPolicy(page) {
+    assert.ok(process.env.IANALYZE_WEB_CSP, 'IANALYZE_WEB_CSP is not set');
     await page.route('**/index.php', async (route) => {
         const response = await route.fetch();
         await route.fulfill({
             response,
             headers: Object.assign({}, response.headers(), {
-                'content-security-policy':
-                    "default-src 'none'; script-src 'self'; style-src 'self'; "
-                    + "connect-src 'self'; form-action 'self'; base-uri 'none'; "
-                    + "frame-ancestors 'none'"
+                // The policy of the server, read by test_browser.py in
+                // deploy/apache2/ianalyze-web.conf.
+                'content-security-policy': process.env.IANALYZE_WEB_CSP
             })
         });
     });

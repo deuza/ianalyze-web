@@ -507,8 +507,11 @@
         } else if (state.status === 'done') {
             showResult(state);
         } else if (state.status === 'refused') {
+            // The page has the answer: the server can forget the request.
+            release(job);
             backToForm(state.message || 'The request was refused.');
         } else if (state.status === 'failed') {
+            release(job);
             backToForm('The server could not complete the analysis. Try again later.');
         } else {
             if (state.status === 'running') {

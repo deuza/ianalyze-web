@@ -14,6 +14,7 @@ téléchargement, ni si le joueur est parti sans attendre.
 
 Fichiers : `ianalyze_web/` (le paquet Python), `ianalyze_web/templates/`
 (les deux modèles de prompt), `www/` (le front PHP, seul dossier servi),
+`deploy/` (conf Apache, unité systemd, conf d'exemple, INSTALL.md),
 `tests/` (la suite, unittest), CHANGELOG.md,
 pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 
@@ -48,7 +49,8 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
    limites : fait.
 4. Interface façon Staunton (<https://github.com/deuza/staunton>),
    chess.js, progression : fait.
-5. Conf Apache dérivée de staunton.conf, unité systemd, durcissement.
+5. Conf Apache dérivée de staunton.conf, unité systemd, durcissement :
+   livré, à valider par l'utilisateur sur chess.deuza.net.
 6. Essais sur chess.deuza.net, puis la documentation.
 
 ## Front PHP (`www/`)
@@ -142,6 +144,45 @@ Tout répond en JSON sans cache, sauf le zip.
 - chess.deuza.net : Apache mpm_event + proxy_fcgi, PHP par php8.4-fpm
   (relevé le 28 novembre 2026). C'est le pool php-fpm, utilisateur
   www-data, qui doit voir le dossier d'échange.
+
+## Mise en service (`deploy/`)
+
+| Quoi | Où sur le serveur |
+|---|---|
+| le clone | `/opt/ianalyze-web/app` (Apache sert `www/` par l'alias `/ianalyze-web`) |
+| le venv | `/opt/ianalyze-web/venv` |
+| conf et jeton | `/etc/ianalyze-web/` (root:ianalyze-web 0750) ; conf root:ianalyze-web 0640, jeton ianalyze-web 0600 |
+| catalogue | `/var/lib/ianalyze-web/` |
+| dossier d'échange | `/run/ianalyze-web/`, `RuntimeDirectory` de l'unité |
+
+- `deploy/INSTALL.md` donne les étapes une par une ; c'est le mode
+  d'emploi de l'installation, pas la documentation du lot 6.
+- Conf Apache : installée comme celle de Staunton (`conf-available`,
+  `a2enconf ianalyze-web`). Elle ne règle pas PHP, que
+  `conf-enabled/php8.4-fpm.conf` passe déjà à php-fpm. Sa CSP est la
+  source unique : `tests/test_browser.py` la lit dans le fichier et joue
+  la page dessous. Pas de `LimitRequestBody` : essayé, Apache 2.4.58 ne
+  l'applique pas devant php-fpm ; la taille est bornée par
+  `post_max_size` puis par `submit.php`.
+- Unité : `Nice=-5`, choix de l'utilisateur (il envisageait -20, écarté :
+  au repos la priorité ne change rien, et à -20 Apache, php-fpm et SSH
+  n'auraient eu qu'environ 1 % du temps pendant une analyse).
+  `KillMode=control-group`. Pas de `RestrictSUIDSGID` : le worker pose le
+  bit setgid sur `incoming/`.
+- Le jeton appartient au worker en 0600 : lisible par le groupe,
+  `read_token` écrirait un avertissement avec son chemin, qui finirait
+  dans la ligne de progression montrée au joueur.
+- chess.deuza.net (relevés du 28 novembre 2026) : un vhost en 80 et 443,
+  DocumentRoot /var/www/html, 2 processeurs, 8 Go de mémoire, Stockfish
+  dans /usr/games.
+- Répétition du 28 novembre 2026 dans le bac à sable (Ubuntu 24.04,
+  Apache 2.4.58, php-fpm 8.3, sans systemd) : utilisateur dédié,
+  www-data dans le groupe, worker lancé par runuser, vrai Stockfish,
+  cinq scénarios navigateur à travers Apache : tout passe. Non vérifié
+  là : l'unité sous un vrai systemd (`systemd-analyze verify` ne
+  signale que le binaire absent), Apache 2.4.71 et PHP 8.4 de Trixie.
+- Un refus ou une panne est oublié par le serveur dès que la page l'a
+  lu (`release.php`), comme un résultat.
 
 ## Dossier d'échange
 
