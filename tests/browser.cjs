@@ -287,6 +287,14 @@ const scenarios = {
         await untilResult(page);
         await page.click('#copy');
         await page.locator('#result-message.success').waitFor();
+        // The icon is an image of the site: the policy lets it in.
+        const icon = await page.evaluate(() => new Promise((resolve) => {
+            const image = new Image();
+            image.onload = () => resolve(image.naturalWidth > 0);
+            image.onerror = () => resolve(false);
+            image.src = document.querySelector('link[rel="icon"]').href;
+        }));
+        assert.equal(icon, true);
         assert.deepEqual(refused, []);
     },
 

@@ -9,6 +9,8 @@
 
 # IAnalyze-web
 
+Version française : [README.fr.md](README.fr.md)
+
 IAnalyze-web is [IAnalyze](https://github.com/deuza/IAnalyze) in a web page: it prepares the analysis of one of your chess games by an LLM *(called the analyst in the rest of this document)*, Claude above all.
 
 You paste a game, or give the address of a Lichess game, and you answer a few questions. The server gathers the figures: the Stockfish evaluation of each move, with the best move and its continuation behind each weak move, the statistics of the Lichess explorer and the names of the openings.\

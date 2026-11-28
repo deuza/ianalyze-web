@@ -1,9 +1,11 @@
 # Installing ianalyze-web
 
+Version française : [INSTALL.fr.md](INSTALL.fr.md)
+
 For a Debian 13 (Trixie) server that already runs Apache, or nginx, with
 php-fpm.
-Everything is done as root. This is the installation only: the
-documentation of the project comes with its first release.
+Everything is done as root. This is the installation only: how it works
+is in [docs/TECHNICAL.md](../docs/TECHNICAL.md).
 
 Where things live:
 
@@ -189,7 +191,9 @@ cd /opt/ianalyze-web/app && git pull && systemctl restart ianalyze-web
 ```
 
 Restarting the worker stops the analysis under way and erases
-everything it holds.
+everything it holds. After a change of
+`deploy/apache2/ianalyze-web.conf`, copy it again and reload Apache, as
+in step 8.
 
 ## Optional: the test suite on the server
 

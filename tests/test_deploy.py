@@ -121,6 +121,8 @@ class Apache(unittest.TestCase):
         self.assertEqual(policy["default-src"], "'none'")
         self.assertEqual(policy["script-src"], "'self'")
         self.assertEqual(policy["style-src"], "'self'")
+        # The icon of the page, and no other image.
+        self.assertEqual(policy["img-src"], "'self'")
         self.assertEqual(policy["connect-src"], "'self'")
         self.assertEqual(policy["frame-ancestors"], "'none'")
         self.assertNotIn("unsafe", policies[0])
@@ -161,7 +163,14 @@ class Nginx(unittest.TestCase):
 class Documents(unittest.TestCase):
     """The documents only point at what exists."""
 
-    FILES = ("README.md", "docs/TECHNICAL.md", "deploy/INSTALL.md")
+    FILES = (
+        "README.md",
+        "README.fr.md",
+        "docs/TECHNICAL.md",
+        "docs/TECHNICAL.fr.md",
+        "deploy/INSTALL.md",
+        "deploy/INSTALL.fr.md",
+    )
 
     def test_relative_links_lead_somewhere(self) -> None:
         root = TESTS.parent
@@ -180,22 +189,54 @@ class Documents(unittest.TestCase):
             text = (root / name).read_text(encoding="utf-8")
             anchors = set()
             for title in re.findall(r"^#+ (.+)$", text, re.MULTILINE):
-                slug = re.sub(r"[^a-z0-9 -]", "", title.lower())
+                # The rule of GitHub: letters, accented ones included,
+                # digits, spaces and hyphens are kept.
+                slug = re.sub(r"[^\w -]", "", title.lower())
                 anchors.add(slug.replace(" ", "-"))
             for anchor in re.findall(r"\]\(#([^)]+)\)", text):
                 with self.subTest(document=name, anchor=anchor):
                     self.assertIn(anchor, anchors)
 
     def test_readme_shows_the_three_views(self) -> None:
-        text = (TESTS.parent / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(
-            re.findall(r"!\[[^\]]*\]\((docs/images/[^)]+)\)", text),
-            [
-                "docs/images/form.png",
-                "docs/images/wait.png",
-                "docs/images/result.png",
-            ],
-        )
+        for name in ("README.md", "README.fr.md"):
+            text = (TESTS.parent / name).read_text(encoding="utf-8")
+            self.assertEqual(
+                re.findall(r"!\[[^\]]*\]\((docs/images/[^)]+)\)", text),
+                [
+                    "docs/images/form.png",
+                    "docs/images/wait.png",
+                    "docs/images/result.png",
+                ],
+                name,
+            )
+
+    def test_french_versions_follow_the_same_plan(self) -> None:
+        # Same number of titles at each level, same commands.
+        root = TESTS.parent
+        for name in self.FILES:
+            if name.endswith(".fr.md"):
+                continue
+            english = (root / name).read_text(encoding="utf-8")
+            french = (root / name.replace(".md", ".fr.md")).read_text(
+                encoding="utf-8"
+            )
+            with self.subTest(document=name):
+                self.assertEqual(
+                    [
+                        len(m)
+                        for m in re.findall(r"^(#+) ", french, re.MULTILINE)
+                    ],
+                    [
+                        len(m)
+                        for m in re.findall(r"^(#+) ", english, re.MULTILINE)
+                    ],
+                )
+                self.assertEqual(
+                    re.findall(r"```bash\n(.*?)```", french, re.DOTALL),
+                    re.findall(r"```bash\n(.*?)```", english, re.DOTALL),
+                )
+                self.assertIn("English version", french)
+                self.assertIn("Version française", english)
 
     def test_install_covers_both_web_servers(self) -> None:
         self.assertIn("a2enconf ianalyze-web", INSTALL)

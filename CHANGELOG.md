@@ -88,6 +88,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same headers and the same content security policy as the Apache one.
 - The documentation: `README.md`, with screenshots of the three views,
   and `docs/TECHNICAL.md`.
+- French versions of the README, of the technical documentation and of
+  the installation steps, in `.fr.md` files.
+- An icon for the page, the detective emoji, as `www/favicon.svg`. The
+  content security policy of both server configurations gains
+  `img-src 'self'` for it.
 - The page and the entry points read by GET also answer HEAD, which
   probes and `curl -I` send.
 - A refused or failed request is forgotten by the server as soon as the

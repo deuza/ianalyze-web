@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Icon of the page: the detective, U+1F575 followed by the variation
+    selector U+FE0F, drawn by the emoji font of the visitor. The two
+    characters are written as numeric references, so that this file
+    stays plain ASCII.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+    <text x="50" y="47" font-size="78" text-anchor="middle" dominant-baseline="central">&#x1F575;&#xFE0F;</text>
+</svg>

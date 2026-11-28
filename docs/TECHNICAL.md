@@ -1,5 +1,7 @@
 # IAnalyze-web: technical documentation
 
+Version française : [TECHNICAL.fr.md](TECHNICAL.fr.md)
+
 The [README](../README.md) is enough to use the page and to know what an installation takes. [deploy/INSTALL.md](../deploy/INSTALL.md) gives the installation, one command at a time.
 
 This document goes further. It is meant for whoever wants to understand how the page, the web front and the worker fit together, to harden or move an installation, or to take over the code.
@@ -132,6 +134,8 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 
 **Background tabs.** Browsers slow down the timers of a hidden tab, down to one wake-up per minute in Chrome after five minutes. The default `heartbeat_timeout`, 180 seconds, leaves room for that; a tab that the browser puts to sleep altogether loses its analysis.
 
+**The icon** is `favicon.svg`, an emoji drawn by the font of the visitor: the only image of the page, and the reason for `img-src 'self'` in the policy.
+
 **The archive** is fetched into the memory of the page, then handed to the browser by a click made by the script. The link stays, to save it again. Whether the browser asks where to save the file depends on its settings.
 
 ## 6. The worker
@@ -231,11 +235,11 @@ cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
 **Headers**, set by the server configuration on everything under `/ianalyze-web/`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and the content security policy:
 
 ```text
-default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self';
-form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
+connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-The page loads its own scripts and its own style sheet, talks to its own entry points, and nothing else: no inline script, no inline style, no image, no frame.
+The page loads its own scripts, its own style sheet and its own icon, talks to its own entry points, and nothing else: no inline script, no inline style, no frame.
 
 **Two configurations** are provided in `deploy/`, with the same policy:
 
@@ -275,16 +279,17 @@ The suite needs python-chess, hence the virtual environment. It uses neither the
 | `test_worker.py` | the slot, the timers, the erasing, the lock | |
 | `test_front.py` | the entry points and the page, in front of a real worker | `php` on the command line |
 | `test_browser.py` | the page driven in Chromium, also under the content security policy | node and Playwright |
-| `test_deploy.py` | the files of `deploy/` against the code | |
+| `test_deploy.py` | the files of `deploy/` and the documents against the code | |
 
-The tests that need a tool are skipped without it. The content security policy has a single source: the browser tests read it in the Apache configuration, and another test checks that the nginx one carries the same.
+The tests that need a tool are skipped without it. The whole suite passes on Ubuntu 24.04 with PHP 8.3 and Chromium, and on Debian 13 with Python 3.13 and PHP 8.4, where the browser tests are skipped. The content security policy has a single source: the browser tests read it in the Apache configuration, and another test checks that the nginx one carries the same.
 
 ## 11. Taking over the project
 
 **Conventions**
 
-- Everything is in English: identifiers, comments, messages, documentation.
-- No em dash, no guillemets, no emoji in the scripts. The heart in the footer of the page is the mark of the author.
+- Everything is in English: identifiers, comments, messages, commit messages.
+- No em dash, no guillemets, no emoji in the scripts. The heart in the footer of the page is the mark of the author, and the detective of its icon is written as numeric references.
+- The README, this document and `deploy/INSTALL.md` have a French version, `.fr.md`, on the same plan, kept up to date in the same change. The CHANGELOG is in English only.
 - Python is formatted by `ruff format`, 79 columns.
 - Every change of behavior comes with a test.
 - No code is removed to "optimize": a removal that is needed is said in the commit.

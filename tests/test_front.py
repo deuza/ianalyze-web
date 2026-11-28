@@ -442,10 +442,22 @@ class Page(FrontCase):
             r'<(?:script|link)[^>]*(?:src|href)="([^"]+)"', page
         )
         self.assertEqual(
-            sorted(loaded), ["app.js", "chess-module.js", "style.css"]
+            sorted(loaded),
+            ["app.js", "chess-module.js", "favicon.svg", "style.css"],
         )
         for name in loaded:
             self.assertEqual(self.call("/" + name)[0], 200)
+
+    def test_icon(self) -> None:
+        code, headers, body = self.call("/favicon.svg")
+        self.assertEqual(code, 200)
+        self.assertEqual(headers["Content-Type"], "image/svg+xml")
+        # The detective, as numeric references: the file is plain ASCII,
+        # and carries nothing that a browser would run.
+        self.assertIn(b"&#x1F575;&#xFE0F;", body)
+        self.assertTrue(body.isascii())
+        for forbidden in (b"<script", b"href", b"onload"):
+            self.assertNotIn(forbidden, body)
 
     def test_page_carries_the_bounds_of_the_front(self) -> None:
         page = self.call("/index.php")[2].decode("utf-8")

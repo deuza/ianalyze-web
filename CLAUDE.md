@@ -84,8 +84,9 @@ Tout répond en JSON sans cache, sauf le zip.
 - La page : trois vues, une seule visible (attribut `hidden`). Aucun
   script ni style en ligne, aucun attribut `style` ou `on...` : la CSP
   du lot 5 sera `default-src 'none'; script-src 'self'; style-src
-  'self'; connect-src 'self'; form-action 'self'`, sans `img-src` ni
-  `style-src-attr`, que Staunton n'ouvre que pour chessboard.js. Un
+  'self'; img-src 'self'; connect-src 'self'; form-action 'self'`
+  (`img-src` pour la seule icône), sans `style-src-attr`, que Staunton
+  n'ouvre que pour chessboard.js. Un
   test navigateur joue la page sous cette politique.
 - Rien n'attend sur le serveur une fois l'analyse finie (demande de
   l'utilisateur, pas de bouton d'effacement) : à `done`, la page prend
@@ -120,6 +121,12 @@ Tout répond en JSON sans cache, sauf le zip.
   confort, son refus n'empêche pas l'envoi.
 - Le coeur en émoji du pied de page est la marque de l'auteur : il
   reste.
+- Icône de la page : `www/favicon.svg`, l'émoji détective voulu par
+  l'utilisateur, écrit en références numériques (`&#x1F575;&#xFE0F;`)
+  pour que le fichier reste en ASCII, et dessiné par la police du
+  visiteur. D'où `img-src 'self'` dans la CSP des deux confs. Rendu
+  vérifié dans Chromium avec la police d'émojis du bac à sable ; pas
+  essayé dans Safari, qui gère mal les icônes SVG.
 - Pas d'échiquier (choix de l'utilisateur) : chess.js résume le PGN
   collé ("Blancs - Noirs, résultat, N coups") et dit quelles questions
   restent ouvertes. Camp, noms et cadence de la partie ne s'affichent
@@ -197,6 +204,12 @@ Tout répond en JSON sans cache, sauf le zip.
   sur une longue partie reste à faire au lot 6.
 - Le serveur pose ailleurs un second en-tête CSP, `frame-ancestors
   'self'`, hors de notre conf : sans effet, le nôtre est plus strict.
+- Suite lancée par l'utilisateur sur chess.deuza.net le 28 novembre
+  2026, avec `php8.4-cli` : 144 tests, 8 sautés (navigateur), tout
+  passe. PHP 8.4 est donc validé pour le front.
+- Un changement de `deploy/apache2/ianalyze-web.conf` ne prend effet
+  sur le serveur qu'une fois la conf recopiée dans `conf-available` et
+  Apache rechargé : le dire à chaque lot qui la touche.
 - Les points d'entrée en GET acceptent aussi HEAD : `curl -I` et les
   sondes de supervision l'envoient. Défaut vu à l'installation, où la
   page répondait 405 au contrôle par `curl -sI`.
@@ -209,8 +222,14 @@ Tout répond en JSON sans cache, sauf le zip.
   `docs/images/` (form, wait, result). Le reste va dans des fichiers à
   part : `docs/TECHNICAL.md` (fonctionnement, échange, durcissement,
   tests, reprise du code) et `deploy/INSTALL.md` (installation).
-- En anglais seulement, pas de version `.fr.md` : tout le dépôt est en
-  anglais.
+- Documentation bilingue, comme IAnalyze (demande de l'utilisateur) :
+  README, docs/TECHNICAL et deploy/INSTALL ont chacun leur version
+  française, `<nom>.fr.md`, au vouvoiement, sur le même plan, tenue à
+  jour avec la version anglaise dans le même lot. Commandes, sorties et
+  libellés de la page y restent en anglais. Le CHANGELOG reste en
+  anglais seul. Traduction faite directement, sans DeepL.
+  `tests/test_deploy.py` vérifie que les deux versions ont les mêmes
+  niveaux de titres et les mêmes blocs de commandes.
 - Les captures viennent de `IANALYZE_WEB_SCREENSHOTS`, allégées par
   `pngquant --quality=70-95 --strip`. À refaire dès que la page change.
 - `tests/test_deploy.py` tient la doc honnête : liens relatifs et
@@ -274,8 +293,9 @@ Tout répond en JSON sans cache, sauf le zip.
 ## Décisions arrêtées
 
 - Tout en anglais dans le dépôt : identifiants, commentaires, messages,
-  documentation. Nos échanges, ce fichier et les messages de commit
-  restent en français.
+  et, depuis le lot 6b, les messages de commit (demande de
+  l'utilisateur du 28 novembre 2026 ; les commits antérieurs restent en
+  français). Nos échanges et ce fichier restent en français.
 - Source : PGN collé ou adresse/identifiant Lichess.
 - verify-analysis.py : hors périmètre de la 0.1.0.
 - Accès à une analyse : identifiant aléatoire rendu au dépôt. L'IP ne
@@ -343,7 +363,7 @@ Tout répond en JSON sans cache, sauf le zip.
 
 - On travaille sur la branche dev. Ne commite ni ne pousse rien. Chaque
   lot est livré en patch (appliqué par `git apply --index`), avec un
-  brouillon du message de commit : en français, sans ligne
+  brouillon du message de commit : en anglais, sans ligne
   Co-Authored-By. L'utilisateur dépose les deux dans /root/dev/, le
   dossier parent de son dépôt /root/dev/ianalyze-web : les commandes
   livrées se lancent dans le dépôt, sur `../<lot>.patch` et
