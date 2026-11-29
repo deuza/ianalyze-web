@@ -7,38 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+## [0.1.0] - 2026-11-29
 
-- A button to open a PGN file instead of pasting the game. The browser
-  reads the file and fills the area of the game; nothing more is sent to
-  the server than for a pasted game.
-- A page that is closed during the wait tells the server
-  (`navigator.sendBeacon` on `pagehide`): its analysis is stopped and
-  erased `leave_grace` seconds later, 15 by default, instead of after
-  `heartbeat_timeout`. A reloaded page comes back within that delay and
-  keeps its analysis. The heartbeats remain the safety net.
-
-### Changed
-
-- The label of the archive route puts "(see below)" on a line of its
-  own, in italics.
-- `release.php` no longer answers 409 while the analysis runs: it takes
-  the call as the departure of the page and answers 204.
-- The page no longer asks to keep its tab visible: an analysis goes on
-  while the tab is in the background, and is only stopped when the tab
-  is closed or put to sleep by the browser. The warnings of the form and
-  of the wait, and the README, now say so.
-
-### Fixed
-
-- A Lichess address of the form `https://lichess.org/game/<identifier>`,
-  the one that Lichess writes in the Site tag of its games, was refused.
-- A game written with dots alone between the moves, `1.e4 . c6`, was
-  refused.
-- "Forget them" only emptied the four answers kept in the browser: it
-  now clears the whole form.
-- "Analyze another game" came back to the form of the previous game: it
-  now starts from an empty one, but for the answers kept in the browser.
+First published version.
 
 ### Added
 
@@ -150,5 +121,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   left during an analysis, and takes an analysis back after a reload.
 - No inline script and no inline style: the page fits a content security
   policy without `unsafe-inline`.
+- A button to open a PGN file instead of pasting the game. The browser
+  reads the file and fills the area of the game; nothing more is sent to
+  the server than for a pasted game.
+- A page that is closed during the wait tells the server
+  (`navigator.sendBeacon` on `pagehide`): its analysis is stopped and
+  erased `leave_grace` seconds later, 15 by default, instead of after
+  `heartbeat_timeout`. A reloaded page comes back within that delay and
+  keeps its analysis. The heartbeats remain the safety net.
 
-[Unreleased]: https://github.com/deuza/ianalyze-web/commits/dev
+### Changed
+
+- The label of the archive route puts "(see below)" on a line of its
+  own, in italics.
+- `release.php` no longer answers 409 while the analysis runs: it takes
+  the call as the departure of the page and answers 204.
+- The page no longer asks to keep its tab visible: an analysis goes on
+  while the tab is in the background, and is only stopped when the tab
+  is closed or put to sleep by the browser. The warnings of the form and
+  of the wait, and the README, now say so.
+
+### Fixed
+
+- A Lichess address of the form `https://lichess.org/game/<identifier>`,
+  the one that Lichess writes in the Site tag of its games, was refused.
+- A game written with dots alone between the moves, `1.e4 . c6`, was
+  refused.
+- "Forget them" only emptied the four answers kept in the browser: it
+  now clears the whole form.
+- "Analyze another game" came back to the form of the previous game: it
+  now starts from an empty one, but for the answers kept in the browser.
+
+[Unreleased]: https://github.com/deuza/ianalyze-web/compare/v0.1.0...dev
+[0.1.0]: https://github.com/deuza/ianalyze-web/releases/tag/v0.1.0

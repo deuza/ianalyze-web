@@ -41,7 +41,7 @@ adduser --system --group --no-create-home ianalyze-web
 ## 3. The repository and its virtual environment
 
 ```bash
-git clone --branch dev https://github.com/deuza/ianalyze-web /opt/ianalyze-web/app
+git clone https://github.com/deuza/ianalyze-web /opt/ianalyze-web/app
 ```
 
 ```bash

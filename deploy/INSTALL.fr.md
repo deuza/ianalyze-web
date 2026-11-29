@@ -41,7 +41,7 @@ adduser --system --group --no-create-home ianalyze-web
 ## 3. Le dépôt et son environnement virtuel
 
 ```bash
-git clone --branch dev https://github.com/deuza/ianalyze-web /opt/ianalyze-web/app
+git clone https://github.com/deuza/ianalyze-web /opt/ianalyze-web/app
 ```
 
 ```bash

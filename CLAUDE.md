@@ -52,9 +52,14 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
    chess.js, progression : fait.
 5. Conf Apache dérivée de staunton.conf, unité systemd, durcissement :
    fait, en service sur chess.deuza.net depuis le 28 novembre 2026.
-6. Essais sur chess.deuza.net, puis la documentation : faits, sauf
-   l'abandon réel (onglet fermé) sous systemd. Reste la publication de
-   la 0.1.0.
+6. Essais sur chess.deuza.net, puis la documentation : faits. Abandon
+   réel validé sous systemd le 29 novembre 2026 par l'utilisateur :
+   onglet fermé, "Collection stopped: the page was closed." au journal,
+   dossier d'échange vide, plus de Stockfish. Avertissement du
+   navigateur à la fermeture vu aussi.
+7. Publication de la 0.1.0 (lot 7) : CHANGELOG daté, INSTALL clone
+   `main`. CLAUDE.md reste sur dev et n'est pas publié sur main, comme
+   pour IAnalyze (décision de l'utilisateur).
 
 ## Front PHP (`www/`)
 
