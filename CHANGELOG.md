@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `deploy/INSTALL.md` shows, under each check of its step 9, what the
+  command must print.
+
 ## [0.1.2] - 2026-11-29
 
 ### Added

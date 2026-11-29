@@ -175,6 +175,32 @@ class Nginx(unittest.TestCase):
             self.assertEqual(path.split("/")[0], "www", path)
 
 
+class Checks(unittest.TestCase):
+    """What step 9 of INSTALL says the checks must print."""
+
+    def test_expected_answers_are_the_real_ones(self) -> None:
+        policy = re.search(
+            r'Header always set Content-Security-Policy "([^"]+)"', APACHE
+        )
+        assert policy is not None
+        submit = (TESTS.parent / "www" / "submit.php").read_text(
+            encoding="utf-8"
+        )
+        refusal = re.search(r"iaw_refuse\('(Give either [^']+)'\);", submit)
+        assert refusal is not None
+        for document in (INSTALL, INSTALL_FR):
+            outputs = re.findall(r"```text\n(.*?)```", document, re.DOTALL)
+            self.assertEqual(
+                outputs[:3],
+                [
+                    "HTTP/1.1 200 OK\nContent-Security-Policy: %s\n"
+                    % policy.group(1),
+                    "403\n",
+                    '{"status":"error","message":"%s"}\n' % refusal.group(1),
+                ],
+            )
+
+
 class Uninstall(unittest.TestCase):
     SCRIPT = DEPLOY / "uninstall.sh"
 

@@ -170,18 +170,41 @@ nginx -t && systemctl reload nginx
 
 La page répond 200 avec sa politique de sécurité du contenu, les
 fichiers PHP inclus répondent 403, et un dépôt sans partie est refusé
-avec son motif. Remplacez `example.org` par le nom de votre serveur :
+avec son motif. Remplacez `example.org` par le nom de votre serveur ;
+sous chaque commande, ce qu'elle doit afficher :
 
 ```bash
 curl -sI https://example.org/ianalyze/ | grep -i -E '^HTTP|content-security'
 ```
 
+```text
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+```
+
+La première ligne dit `HTTP/2 200` sur un serveur qui parle HTTP/2, et
+un serveur qui pose ailleurs sa propre politique de sécurité du contenu
+montre une seconde ligne `Content-Security-Policy` : la nôtre est celle
+ci-dessus.
+
+Les fichiers PHP inclus sont refusés :
+
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze/lib/exchange.php
 ```
 
+```text
+403
+```
+
+Un dépôt sans partie est refusé, avec son motif :
+
 ```bash
 curl -s -X POST https://example.org/ianalyze/submit.php
+```
+
+```text
+{"status":"error","message":"Give either a game (PGN) or a Lichess address, not both."}
 ```
 
 Ouvrez ensuite la page dans un navigateur et envoyez une partie courte.

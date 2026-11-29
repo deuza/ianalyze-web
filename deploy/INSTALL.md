@@ -170,18 +170,40 @@ nginx -t && systemctl reload nginx
 
 The page answers 200 with its content security policy, the PHP includes
 answer 403, and a deposit without a game is refused with a reason.
-Replace `example.org` with the name of your server:
+Replace `example.org` with the name of your server; under each
+command, what it must print:
 
 ```bash
 curl -sI https://example.org/ianalyze/ | grep -i -E '^HTTP|content-security'
 ```
 
+```text
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+```
+
+The first line reads `HTTP/2 200` on a server that speaks HTTP/2, and a
+server that sets a content security policy of its own elsewhere shows a
+second `Content-Security-Policy` line: ours is the one above.
+
+The PHP includes are refused:
+
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze/lib/exchange.php
 ```
 
+```text
+403
+```
+
+A deposit without a game is refused, with its reason:
+
 ```bash
 curl -s -X POST https://example.org/ianalyze/submit.php
+```
+
+```text
+{"status":"error","message":"Give either a game (PGN) or a Lichess address, not both."}
 ```
 
 Then open the page in a browser and send a short game.

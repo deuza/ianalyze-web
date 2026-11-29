@@ -505,6 +505,21 @@ prends les meilleures décisions"), relu par un relecteur indépendant.
   complète en suivant INSTALL à la lettre depuis `main`. Le code mort
   sera rediscuté ensuite.
 
+## Après la 0.1.2
+
+- 0.1.2 publiée le 29 novembre 2026 : `main` à `b603d26`, tag signé
+  `v0.1.2`, release GitHub.
+- Réinstallation complète par l'utilisateur sur chess.deuza.net, en
+  suivant INSTALL à la lettre depuis `main` : aucun souci. Contrôles de
+  l'étape 9 conformes (200 et CSP, 403, refus motivé).
+- Lot 15 (sa seule remarque) : INSTALL montre sous chaque contrôle la
+  sortie attendue, en blocs `text` pour ne pas compter comme commandes
+  dans le test d'alignement des deux langues. Un test compare ces
+  sorties à la CSP de la conf Apache et au message de `submit.php`.
+- Ne plus rappeler à l'utilisateur que je ne commite ni ne pousse : il
+  le sait, c'est sa consigne (demande du 29 novembre 2026).
+- Reste à rediscuter : le code mort laissé en place.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
