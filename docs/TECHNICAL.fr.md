@@ -243,7 +243,7 @@ cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
 
 **Ce que sert le serveur web.** Seulement `www/`, par un alias : ni le dossier `.git`, ni le paquet Python, ni les tests, ni les réglages ne sont dessous. `www/lib/` est refusé par le serveur, et verrouillé par le code.
 
-**En-têtes**, posés par la configuration du serveur sur tout ce qui est sous `/ianalyze-web/` : `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, et la politique de sécurité du contenu. Avec nginx, une page d'erreur que le bloc `server` renvoie ailleurs par `error_page` part sans eux :
+**En-têtes**, posés par la configuration du serveur sur tout ce qui est sous `/ianalyze/` : `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, et la politique de sécurité du contenu. Avec nginx, une page d'erreur que le bloc `server` renvoie ailleurs par `error_page` part sans eux :
 
 ```text
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';

@@ -175,7 +175,7 @@ Tout répond en JSON sans cache, sauf le zip.
 
 | Quoi | Où sur le serveur |
 |---|---|
-| le clone | `/opt/ianalyze-web/app` (Apache sert `www/` par l'alias `/ianalyze-web`) |
+| le clone | `/opt/ianalyze-web/app` (Apache sert `www/` par l'alias `/ianalyze`, lot 13) |
 | le venv | `/opt/ianalyze-web/venv` |
 | conf et jeton | `/etc/ianalyze-web/` (root:ianalyze-web 0750) ; conf root:ianalyze-web 0640, jeton ianalyze-web 0600 |
 | catalogue | `/var/lib/ianalyze-web/` |
@@ -387,7 +387,7 @@ Connu, non corrigé à la 0.1.0, corrigé au lot 12 (voir plus bas) :
   seulement), cible passée de py311 à py313, la seule version essayée
   (bac à sable et VM). ruff ne signale rien de plus sous cette cible.
 
-## Lot 12 (29-30 novembre 2026) : les défauts connus des audits
+## Lot 12 (29 novembre 2026) : les défauts connus des audits
 
 Fait en autonomie pendant la nuit de l'utilisateur, à sa demande ("tu
 prends les meilleures décisions"), relu par un relecteur indépendant.
@@ -430,6 +430,47 @@ prends les meilleures décisions"), relu par un relecteur indépendant.
   rechargement d'un onglet caché et bridé n'est pas essayé dans un vrai
   navigateur ; nginx 1.26 et l'emplacement PHP sous nginx non rejoués
   pour ce lot.
+
+## Lot 13 (29 novembre 2026) : adresse /ianalyze/ et uninstall.sh
+
+- Adresse publique : `/ianalyze/` (demande de l'utilisateur, plus court
+  à retenir). Pas de redirection de l'ancienne : il est le seul
+  utilisateur. Le back-end garde le nom du dépôt partout (paquet,
+  service, utilisateur, dossiers, noms des fichiers de conf). Le code de
+  `www/` et du paquet ne connaît pas son adresse (chemins relatifs) :
+  seules les deux confs, la doc et les tests ont bougé.
+- `deploy/uninstall.sh` (demande de l'utilisateur, qui veut refaire une
+  installation complète) : sh POSIX, inverse d'INSTALL. Garde-fous :
+  root exigé, `--dry-run`, confirmation sauf `--yes`, chemins en dur,
+  `/etc/ianalyze-web` gardé pour root seul sauf `--purge`, aucun paquet
+  retiré, php-fpm trouvé parmi les unités actives. Il supprime le dépôt
+  d'où il est lancé sans en souffrir (`cd /` d'abord).
+- Relecture indépendante du lot avant livraison (demande de
+  l'utilisateur), sans jamais lancer le vrai script : renommage propre,
+  rien de grave. Corrigé d'après elle dans `uninstall.sh` : refus tant
+  qu'un processus de l'utilisateur du worker tourne (worker hors
+  systemd : tout était supprimé sous lui, puis `userdel` échouait) ;
+  `configtest` en échec n'arrête plus le script ; `a2disconf -p`, et
+  `rm` si l'entrée de `conf-enabled` n'est pas un lien ; refus si
+  `/etc/ianalyze-web` est un lien ; `groupdel` annoncé dans le plan ;
+  lien `multi-user.target.wants` retiré ; sous nginx seul le lien de
+  `sites-enabled` part, le fichier adapté par l'admin reste.
+- Répétition dans le bac à sable (sans systemd) : désinstallation à
+  blanc, réelle (aussi depuis le clone, worker en marche puis arrêté,
+  autre membre dans le groupe, fichier simple dans `conf-enabled`,
+  `/etc/ianalyze-web` en lien), rejouée, `--purge` ; réinstallation en
+  suivant INSTALL ;
+  sous Apache 2.4.58 et nginx 1.24.0 avec php-fpm 8.3 : `/ianalyze/`
+  200 avec les quatre en-têtes, `lib/` 403, ancienne adresse 404,
+  `/ianalyzer/` 404, scénarios navigateur de bout en bout avec le vrai
+  Stockfish. Sous nginx, aucun des quatre en-têtes hors de
+  l'application : les `map` du lot 12 sont donc aussi rejouées avec PHP.
+  Non joué ici : les lignes `systemctl` du script, faute de systemd.
+- Vérifications du script : `sh -n`, `dash -n`, `bash -n`, shellcheck.
+  Absents du bac à sable : checkbashisms, shfmt, posh.
+- Lot 12 validé par l'utilisateur sous Safari (macOS) et Firefox, route
+  zip. La VM est à la fois sa prod et son banc d'essai.
+- Code mort laissé en place : à rediscuter avec lui avant la 0.1.2.
 
 ## Dossier d'échange
 

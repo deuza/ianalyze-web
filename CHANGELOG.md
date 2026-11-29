@@ -13,11 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Playwright and its Chromium, and the screenshots.
 - A notice for a browser without JavaScript: the page does not work
   without it, and now says so.
+- `deploy/uninstall.sh` undoes the installation, the worker first and
+  its user last. It shows what it will do and asks first; `--dry-run` only shows, and the
+  settings and the Lichess token are kept unless `--purge` is given.
 
 ### Changed
 
+- The page is served under `/ianalyze/` instead of `/ianalyze-web/`, in
+  both server configurations. An existing installation copies its
+  configuration again and reloads the web server; the old address is
+  not redirected. The names of the repository, of the service and of
+  the directories do not change.
 - The nginx configuration limits its three hardening headers to
-  `/ianalyze-web/`, like the content security policy: a site that shares
+  `/ianalyze/`, like the content security policy: a site that shares
   the `server` block keeps its own.
 - "Analyze another game" waits for the archive to be in the page.
 

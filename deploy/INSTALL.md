@@ -18,7 +18,7 @@ Where things live:
 | the exchange directory | `/run/ianalyze-web/`, made by systemd |
 
 The web server only serves `/opt/ianalyze-web/app/www`, under
-`/ianalyze-web`.
+`/ianalyze`.
 
 ## 1. Packages
 
@@ -173,15 +173,15 @@ answer 403, and a deposit without a game is refused with a reason.
 Replace `example.org` with the name of your server:
 
 ```bash
-curl -sI https://example.org/ianalyze-web/ | grep -i -E '^HTTP|content-security'
+curl -sI https://example.org/ianalyze/ | grep -i -E '^HTTP|content-security'
 ```
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze-web/lib/exchange.php
+curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze/lib/exchange.php
 ```
 
 ```bash
-curl -s -X POST https://example.org/ianalyze-web/submit.php
+curl -s -X POST https://example.org/ianalyze/submit.php
 ```
 
 Then open the page in a browser and send a short game.
@@ -196,6 +196,41 @@ Restarting the worker stops the analysis under way and erases
 everything it holds. After a change of
 `deploy/apache2/ianalyze-web.conf`, copy it again and reload Apache, as
 in step 8.
+
+## Uninstalling
+
+[uninstall.sh](uninstall.sh) undoes the steps above, the worker first
+and its user last: the service and its unit, the configuration of the
+web server, the group that `www-data` joined, `/opt/ianalyze-web`,
+`/var/lib/ianalyze-web`, `/run/ianalyze-web`, then the user of the
+worker. It shows what it is about to do and asks before doing it.
+First, to see without touching anything:
+
+```bash
+sh /opt/ianalyze-web/app/deploy/uninstall.sh --dry-run
+```
+
+Then for good. The script removes the repository it is run from, which
+does not trouble it:
+
+```bash
+sh /opt/ianalyze-web/app/deploy/uninstall.sh
+```
+
+What it leaves, on purpose:
+
+- `/etc/ianalyze-web`, the settings and the Lichess token, handed over
+  to root alone; `--purge` removes it too;
+- under nginx, the file in `sites-available`, which you adapted or
+  merged into a server block of yours: only its link in `sites-enabled`
+  is removed;
+- the packages of step 1 and the Apache module `headers`, which may
+  serve something else;
+- the token itself, which is revoked on lichess.org.
+
+`--yes` skips the question. If the worker runs under something else than
+systemd, stop it first: the script refuses to remove anything under a
+worker that still runs.
 
 ## Optional: the test suite on the server
 
