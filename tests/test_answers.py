@@ -19,9 +19,9 @@ from .helpers import GAME
 
 ANONYMOUS = """[White "?"]
 [Black ""]
-[Result "*"]
+[Result "1/2-1/2"]
 
-1. e4 e5 *
+1. e4 e5 1/2-1/2
 """
 
 
@@ -254,7 +254,7 @@ class BuildContext(unittest.TestCase):
 
     def test_tag_wins(self) -> None:
         pgn = GAME.decode().replace(
-            '[Result "*"]', '[Result "*"]\n[TimeControl "600+5"]'
+            '[Result "1/2-1/2"]', '[Result "1/2-1/2"]\n[TimeControl "600+5"]'
         )
         lines = self.context(pgn, {"game_time_control": "14 days"})
         self.assertEqual(

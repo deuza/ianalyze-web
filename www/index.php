@@ -74,7 +74,7 @@ header('X-Content-Type-Options: nosniff');
             -->
             <div id="origin-pgn">
                 <textarea name="pgn" id="pgn" rows="9" autocomplete="off" spellcheck="false"
-                          placeholder="Paste your game here, in PGN"></textarea>
+                          placeholder="Paste your game here, in PGN: a finished game, with its result"></textarea>
                 <!--
                     A file is read by the browser and put in the area
                     above: it has no name attribute, and is never sent.

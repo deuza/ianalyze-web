@@ -35,6 +35,14 @@
        space between the two and after them. */
     var REPEATED_RESULT = /(1-0|0-1|1\/2-1\/2|\*)\s+\1\s*$/;
 
+    /* A game that is over says so: the three results that end one, as a
+       header gives them, and the tag that carries one in the text. */
+    var FINISHED = /^(1-0|0-1|1\/2-1\/2)$/;
+    var RESULT_TAG = /\[\s*Result\s+"(1-0|0-1|1\/2-1\/2)"\s*\]/;
+    var UNFINISHED = 'This game is not finished: only a complete game is '
+        + 'analyzed. If it is over, write its result at the end of the '
+        + 'moves, 1-0, 0-1 or 1/2-1/2.';
+
     var RESULT_HELD = 'Your result is no longer on the server: it only exists in '
         + 'this page. Copy the prompt, and check that the archive is saved, '
         + 'before you close or reload it.';
@@ -268,6 +276,8 @@
         var game;
         var headers;
         var moves;
+        var summary;
+        var over;
 
         if (origin() !== 'pgn') {
             askWhatIsMissing(null);
@@ -294,6 +304,11 @@
             game.loadPgn(text.replace(REPEATED_RESULT, '$1\n'));
             headers = game.getHeaders();
             moves = game.history().length;
+            // Over when the game says so, in its tag or after its moves,
+            // or when its last position is a mate or a stalemate: what
+            // the server will ask for.
+            over = FINISHED.test(headers.Result || '') || RESULT_TAG.test(text)
+                || game.isCheckmate() || game.isStalemate();
         } catch (error) {
             setMessage(
                 'pgn-message',
@@ -309,13 +324,16 @@
             askWhatIsMissing(null);
             return;
         }
-        setMessage(
-            'pgn-message',
-            (headers.White || '?') + ' - ' + (headers.Black || '?')
-                + ', ' + (headers.Result || '*')
-                + ', ' + Math.ceil(moves / 2) + (moves > 2 ? ' moves' : ' move'),
-            'success'
-        );
+        summary = (headers.White || '?') + ' - ' + (headers.Black || '?')
+            + ', ' + (headers.Result || '*')
+            + ', ' + Math.ceil(moves / 2) + (moves > 2 ? ' moves' : ' move');
+        if (over) {
+            setMessage('pgn-message', summary, 'success');
+        } else {
+            // Said before the wait rather than after it: the server
+            // refuses a game that is still being played.
+            setMessage('pgn-message', summary + '. ' + UNFINISHED, 'error');
+        }
         askWhatIsMissing(headers);
     }
 

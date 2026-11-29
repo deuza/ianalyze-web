@@ -51,8 +51,10 @@ La page est faite pour un navigateur de bureau, avec JavaScript. Rien n'est à i
 
 Deux façons de la donner :
 
-- **Paste a PGN** : une seule partie, aux échecs classiques, depuis la position initiale, en notation anglaise (K, Q, R, B, N). La page la lit aussitôt et la résume en une ligne : `MyUsername - Opponent, *, 5 moves`. Au lieu de coller, vous pouvez ouvrir un fichier `.pgn` par le bouton placé sous la zone : votre navigateur le lit et y place son texte, comme si vous l'aviez collé.
+- **Paste a PGN** : une seule partie, terminée, aux échecs classiques, depuis la position initiale, en notation anglaise (K, Q, R, B, N). La page la lit aussitôt et la résume en une ligne : `MyUsername - Opponent, 1/2-1/2, 5 moves`. Au lieu de coller, vous pouvez ouvrir un fichier `.pgn` par le bouton placé sous la zone : votre navigateur le lit et y place son texte, comme si vous l'aviez collé.
 - **Lichess game** : son adresse, `https://lichess.org/AbCdEfGh` ou `https://lichess.org/game/AbCdEfGh`, ou son identifiant de 8 ou 12 caractères. Une adresse qui finit par `/white` ou `/black` dit aussi quel camp vous aviez.
+
+**Seule une partie terminée est analysée** : la page sert à apprendre d'une partie complète, pas à aider dans une partie encore en cours. Une partie est terminée quand elle le dit, par son résultat, `1-0`, `0-1` ou `1/2-1/2`, dans sa balise Result ou après son dernier coup, ou quand elle finit par un mat ou un pat. Si votre partie est finie et que son texte ne le dit pas, écrivez le résultat à la fin des coups.
 
 Le résumé sous le PGN est un confort, pas un verdict : le serveur relit la partie, avec ses propres règles, et a le dernier mot dans les deux sens. Une partie que la page n'arrive pas à lire peut quand même être envoyée.
 

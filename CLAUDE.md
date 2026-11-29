@@ -730,6 +730,20 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
   plus exactement le commit de `v1.0.0`. INSTALL montre désormais ce
   que la suite affiche quand tout va bien (sa remarque : la doc ne le
   disait pas).
+- Lot 23, décision de l'utilisateur : une partie non terminée est
+  refusée ("le but est d'avoir une analyse pédagogique d'une partie
+  complète" ; ce n'est pas un antitriche, un tricheur passe par
+  Nibbler). `pgn.load_game` : résultat `1-0`, `0-1`, `1/2-1/2` (balise
+  ou après les coups, python-chess les rend dans le même en-tête), ou
+  mat ou pat sur l'échiquier ; sinon `UNFINISHED`. La page prévient
+  sous la zone (`FINISHED`, `RESULT_TAG` : chess.js rend `*` quand la
+  balise dit `1-0` et les coups `*`, d'où la lecture de la balise dans
+  le texte). Les parties d'essai portent désormais `1/2-1/2`. Non
+  essayé : une vraie partie Lichess en cours. Appelle une 1.1.0 au
+  prochain tag.
+- Trace retrouvée pour lui : le PGN à points isolés (`1.e4 . c6`) vient
+  de son message du 29 novembre 2026, 02 h 38 UTC ; origine du texte
+  non établie.
 - Idées données pour la suite, non décidées : vérificateur dans la
   page (mon conseil), autres sources que Lichess, file d'attente,
   compteur anonyme, sonde de santé, interface en français.

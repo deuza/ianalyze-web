@@ -22,8 +22,8 @@ const [scenario, site, shots] = process.argv.slice(2);
 const GAME = [
     '[Event "Friendly game"]', '[Site "?"]', '[Date "2026.11.19"]',
     '[Round "-"]', '[White "MyUsername"]', '[Black "Opponent"]',
-    '[Result "*"]', '',
-    '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 *', ''
+    '[Result "1/2-1/2"]', '',
+    '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 1/2-1/2', ''
 ].join('\n');
 
 /* As chess-mail.com writes its games: no empty line after the tags, long
@@ -35,7 +35,7 @@ const DOUBLED = [
     '1.e4 e5', '2.Ng1f3 Nb8c6', '3.Bf1c4 Bf8c5', '0-1', '', '0-1'
 ].join('\r\n');
 
-const ANONYMOUS = '[White "?"]\n[Black "?"]\n[Result "*"]\n\n1. e4 e5 *\n';
+const ANONYMOUS = '[White "?"]\n[Black "?"]\n[Result "1/2-1/2"]\n\n1. e4 e5 1/2-1/2\n';
 
 async function shot(page, name) {
     if (shots) {
@@ -83,7 +83,7 @@ const scenarios = {
         await page.locator('#pgn-message.success').waitFor();
         assert.equal(
             await page.textContent('#pgn-message'),
-            'MyUsername - Opponent, *, 5 moves'
+            'MyUsername - Opponent, 1/2-1/2, 5 moves'
         );
         // Names and no username: the side is asked, the names are not.
         assert.equal(await visible(page, '#field-side'), true);
@@ -209,7 +209,7 @@ const scenarios = {
         assert.equal(await page.textContent('#alert-text'), 'Paste a game first.');
 
         // Too large for the front: said at once.
-        await page.fill('#pgn', '1. e4 e5 ' + '{' + 'x'.repeat(200000) + '} *');
+        await page.fill('#pgn', '1. e4 e5 ' + '{' + 'x'.repeat(200000) + '} 1/2-1/2');
         await page.click('#submit');
         assert.equal(
             await page.textContent('#alert-text'),
@@ -222,7 +222,7 @@ const scenarios = {
         await page.goto(site + '/index.php');
         await page.fill('#pgn', ANONYMOUS);
         await page.locator('#pgn-message.success').waitFor();
-        assert.equal(await page.textContent('#pgn-message'), '? - ?, *, 1 move');
+        assert.equal(await page.textContent('#pgn-message'), '? - ?, 1/2-1/2, 1 move');
         // No name in the game, no side yet: the side is asked first, a
         // name would have no tag to go to.
         for (const field of ['side', 'game-time-control']) {
@@ -252,7 +252,7 @@ const scenarios = {
         assert.equal(await visible(page, '#field-player-name'), false);
         await page.fill('#usernames', 'Zoe');
 
-        await page.fill('#pgn', GAME.replace('[Result "*"]', '[Result "*"]\n[TimeControl "600+5"]'));
+        await page.fill('#pgn', GAME.replace('[Result "1/2-1/2"]', '[Result "1/2-1/2"]\n[TimeControl "600+5"]'));
         await page.locator('#field-game-time-control').waitFor({ state: 'hidden' });
 
         await page.check('input[name="origin"][value="lichess"]');
@@ -417,6 +417,28 @@ const scenarios = {
         await page.unroute('**/status.php*');
         await page.clock.fastForward(4000);
         await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
+    },
+
+    /* A game that is not over: said under the area, refused by the server. */
+    async unfinished(page) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME.replace(/1\/2-1\/2/g, '*'));
+        await page.locator('#pgn-message.error').waitFor();
+        assert.match(await page.textContent('#pgn-message'), /^MyUsername - Opponent, \*, 5 moves\. This game is not finished/);
+        // The game was read all the same: its players are not asked.
+        assert.equal(await visible(page, '#field-opponent-name'), false);
+        await page.click('#submit');
+        await page.locator('#alert').waitFor({ state: 'visible', timeout: 60000 });
+        assert.match(await page.textContent('#alert-text'), /This game is not finished: its result is "\*"/);
+        assert.equal(await visible(page, '#form'), true);
+        await page.click('#alert-close');
+
+        // Over on the board, or by a result after the moves: no remark.
+        for (const game of ['1. f3 e5 2. g4 Qh4# *', '1. e4 e5 1-0', '[Result "0-1"]\n\n1. e4 e5 *']) {
+            await page.fill('#pgn', game);
+            await page.locator('#pgn-message.success').waitFor();
+        }
+        await page.waitForTimeout(1500);
     },
 
     /* A result written twice does not make the page call a game unreadable. */

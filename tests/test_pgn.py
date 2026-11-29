@@ -3,10 +3,16 @@
 import unittest
 
 from ianalyze_web import progress
-from ianalyze_web.pgn import load_game
+from ianalyze_web.pgn import UNFINISHED, load_game
 from ianalyze_web.text import decode_bytes
 
 from .helpers import GAME, TESTS
+
+#: The shortest stalemate known, ten moves, without a result.
+STALEMATE = (
+    "1. e3 a5 2. Qh5 Ra6 3. Qxa5 h5 4. h4 Rah6 5. Qxc7 f6 "
+    "6. Qxd7+ Kf7 7. Qxb7 Qd3 8. Qxb8 Qh7 9. Qxc8 Kg6 10. Qe6 *"
+)
 
 
 class LoadGame(unittest.TestCase):
@@ -32,6 +38,32 @@ class LoadGame(unittest.TestCase):
         self.assertEqual(game.headers["Result"], "0-1")
         self.assertEqual(len(said), 1)
         self.assertIn("Result repeated at the end of the file", said[0])
+
+    def test_unfinished_game_is_refused(self) -> None:
+        for text in (
+            "1. e4 e5 2. Nf3 Nc6 *",
+            "1. e4 e5 2. Nf3 Nc6",
+            '[Result "*"]\n\n1. e4 e5 *',
+        ):
+            with self.subTest(text=text):
+                with self.assertRaises(SystemExit) as stop:
+                    load_game(text)
+                self.assertEqual(stop.exception.code, UNFINISHED)
+
+    def test_finished_games(self) -> None:
+        for text, result in (
+            # The result after the moves, without a tag, or under a tag
+            # that does not know it yet.
+            ("1. e4 e5 1-0", "1-0"),
+            ('[Result "*"]\n\n1. e4 e5 0-1', "0-1"),
+            ('[Result "1/2-1/2"]\n\n1. e4 e5 *', "1/2-1/2"),
+            # Over on the board, whatever the text says: a mate, a
+            # stalemate.
+            ("1. f3 e5 2. g4 Qh4# *", "*"),
+            (STALEMATE, "*"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(load_game(text).headers["Result"], result)
 
     def test_tricky_game(self) -> None:
         text = decode_bytes((TESTS / "test.pgn").read_bytes())[0]
@@ -66,7 +98,7 @@ class LoadGame(unittest.TestCase):
         # Black: python-chess skips these dots, and so does the check.
         for text in (
             "1.e4 . c6   2.d4 . d5   3.Nb1c3 . e6   4.Ng1f3 . Nb8d7 1-0",
-            "1. e4 ... c6 2. d4 ... d5 *",
+            "1. e4 ... c6 2. d4 ... d5 0-1",
         ):
             with self.subTest(text=text):
                 game = load_game(text)

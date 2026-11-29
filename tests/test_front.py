@@ -197,6 +197,20 @@ class Chain(FrontCase):
         self.assertEqual(set(answer), {"status", "message"})
         self.assertIn("Rating", answer["message"])
 
+    def test_unfinished_game_is_refused(self) -> None:
+        worker = self.worker()
+        _code, answer = self.submit(pgn="1. e4 e5 2. Nf3 Nc6 *")
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "refused")
+        _code, answer = self.json("/status.php?id=" + identifier)
+        self.assertIn("This game is not finished", answer["message"])
+        # The same game, once it says how it ended, is analyzed.
+        self.call("/release.php", {"id": identifier})
+        worker.step()
+        _code, answer = self.submit(pgn="1. e4 e5 2. Nf3 Nc6 1-0")
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "done")
+
     def test_pgn_that_is_not_utf8(self) -> None:
         worker = self.worker()
         body = (
@@ -265,7 +279,7 @@ class Limits(FrontCase):
         # Larger than max_pgn_bytes, smaller than the bound of the front:
         # the worker once dropped it without a state.
         worker = self.worker()
-        game = '[Event "x"]\n\n1. e4 e5 {' + "x" * 160000 + "} *\n"
+        game = '[Event "x"]\n\n1. e4 e5 {' + "x" * 160000 + "} 1/2-1/2\n"
         code, answer = self.submit(pgn=game)
         self.assertEqual(code, 202)
         identifier = answer["id"]

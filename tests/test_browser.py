@@ -96,6 +96,10 @@ class Browser(FrontCase):
     def test_wait_reload_and_busy(self) -> None:
         self.play("waiting", FAKE_ENGINE_HANG="1")
 
+    def test_unfinished_game(self) -> None:
+        self.play("unfinished")
+        self.assertEqual(self.leftovers(), [])
+
     def test_result_written_twice(self) -> None:
         self.play("doubled")
         self.assertEqual(self.leftovers(), [])

@@ -45,6 +45,16 @@ RE_PGN_TAG = re.compile(
 )
 
 
+#: Results of a game that is over, and what is said of one that is not.
+FINISHED = ("1-0", "0-1", "1/2-1/2")
+UNFINISHED = (
+    'This game is not finished: its result is "*". IAnalyze analyzes a '
+    "complete game, to learn from it. If the game is over, write its "
+    "result at the end of the moves, 1-0, 0-1 or 1/2-1/2, and send it "
+    "again."
+)
+
+
 def check_lexicon(pgn_text: str) -> None:
     """
     Rejects a PGN whose body contains something other than moves.
@@ -242,6 +252,16 @@ def load_game(pgn_text: str) -> chess.pgn.Game:
                 )
             )
         board.push(move)
+
+    # A complete game only: the analysis is there to learn from a game
+    # that is over, not to help in one that is still being played. The
+    # game is over when it says so, in its Result tag or after its moves,
+    # which python-chess reads into the same header, or when its last
+    # position is a mate or a stalemate.
+    if game.headers.get("Result", "*") not in FINISHED and not (
+        board.is_checkmate() or board.is_stalemate()
+    ):
+        raise SystemExit(UNFINISHED)
 
     # The values of the tags go into the headers of the summary and into
     # the log: tabs and control characters are removed from them right now,

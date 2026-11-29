@@ -51,8 +51,10 @@ The page is made for a desktop browser, with JavaScript. Nothing is to be instal
 
 Two ways to give it:
 
-- **Paste a PGN**: a single game, in standard chess, from the initial position, in English notation (K, Q, R, B, N). The page reads it at once and sums it up in a line: `MyUsername - Opponent, *, 5 moves`. Instead of pasting, you can open a `.pgn` file with the button below the area: your browser reads it and puts its text there, as if you had pasted it.
+- **Paste a PGN**: a single game, finished, in standard chess, from the initial position, in English notation (K, Q, R, B, N). The page reads it at once and sums it up in a line: `MyUsername - Opponent, 1/2-1/2, 5 moves`. Instead of pasting, you can open a `.pgn` file with the button below the area: your browser reads it and puts its text there, as if you had pasted it.
 - **Lichess game**: its address, `https://lichess.org/AbCdEfGh` or `https://lichess.org/game/AbCdEfGh`, or its identifier of 8 or 12 characters. An address that ends with `/white` or `/black` also tells which side you had.
+
+**Only a finished game is analyzed**: the page is there to learn from a complete game, not to help in one that is still being played. A game is finished when it says so, by its result, `1-0`, `0-1` or `1/2-1/2`, in its Result tag or after its last move, or when it ends on a mate or a stalemate. If your game is over and its text does not say it, write the result at the end of the moves.
 
 The summary under the PGN is a comfort, not a verdict: the server reads the game again, with its own rules, and has the last word in both directions. A game that the page does not manage to read can still be sent.
 
