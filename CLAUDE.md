@@ -493,6 +493,18 @@ prends les meilleures décisions"), relu par un relecteur indépendant.
 - Répété ici avec de faux jetons : `--purge` depuis le clone, jeton déjà
   sauvé, jeton vide, sans `--purge`.
 
+## Lot 14 (29 novembre 2026) : version 0.1.2
+
+- Numéro choisi par l'utilisateur. Signalé avant livraison : au sens de
+  semver, des fonctions ajoutées (uninstall.sh, marque de retour) et
+  une adresse qui change appelleraient plutôt 0.2.0 ; en 0.y.z rien
+  n'y oblige, et la décision est la sienne.
+- Contenu : lots 11 à 13b. À la fusion, conflit attendu sur CLAUDE.md
+  (`git rm -f CLAUDE.md`).
+- Après la publication, l'utilisateur compte refaire une installation
+  complète en suivant INSTALL à la lettre depuis `main`. Le code mort
+  sera rediscuté ensuite.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
