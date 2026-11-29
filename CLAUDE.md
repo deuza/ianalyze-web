@@ -698,6 +698,20 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
 - La VM était sur `main` (0.1.2) lors de sa réinstallation : 188 tests
   et un `check-config` d'une ligne y étaient normaux.
 
+## Lot 20 (29 novembre 2026) : version 1.0.0
+
+- Lots 18 et 19 validés par l'utilisateur sur la VM passée sur `dev` :
+  `check-config` à quatre lignes, fichiers de chess-mail.com lus.
+- Numéro délégué par l'utilisateur, 1.0.0 : en production, code audité,
+  et TECHNICAL section 12 dit ce qu'une version garantit (adresse,
+  disposition de l'installation, fichier de réglages, commandes,
+  format de l'archive, les deux voies) et ce qui reste interne
+  (dossier d'échange, points d'entrée PHP, `collect`, modules,
+  formulations).
+- Contenu : lots 15 à 20. Captures refaites (le prompt montre la
+  version). À la fusion : `git rm -f CLAUDE.md`, comme toujours.
+- L'unité a changé depuis la 0.1.2 (lot 17) : dit dans le CHANGELOG.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de

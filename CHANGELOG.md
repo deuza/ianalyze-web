@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-29
+
+The first version whose number commits to something: the application
+runs in production, its code was audited as a whole, and
+`docs/TECHNICAL.md` now says what a version guarantees. An installation
+of 0.1.2 copies the unit of the worker again and runs
+`systemctl daemon-reload` before it restarts the worker; nothing else
+is to be copied.
+
 ### Added
 
+- `docs/TECHNICAL.md`, section 12: what a version guarantees, and what
+  stays internal.
 - `check-config` also says whether the engine, the Lichess token and
   the catalog of openings are there, one line each, and ends with 1 if
   something is missing: what a collection would only meet at the first
@@ -19,18 +30,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   archive and the prompt templates.
 - What to set on a web server that sits behind a reverse proxy or a
   CDN, tried with `mod_remoteip` and with `real_ip_header`.
-
-### Changed
-
-- The documentation stands on its own: it no longer sends the reader to
-  the repository of IAnalyze, the command-line tool that came first,
-  which is named once, for the curious.
-- Stockfish is presented as what it is, the one thing nothing works
-  without, and the Lichess token as strongly recommended: free, created
-  without any permission, held by the server alone.
-
-### Added
-
 - The detective of the icon next to the title of the page.
 - The deposit and the requests for news give up after a delay, 60 and
   30 seconds, as the fetch of the archive already did: the page says
@@ -42,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The documentation stands on its own: it no longer sends the reader to
+  the repository of IAnalyze, the command-line tool that came first,
+  which is named once, for the curious.
+- Stockfish is presented as what it is, the one thing nothing works
+  without, and the Lichess token as strongly recommended: free, created
+  without any permission, held by the server alone.
 - `release.php` tells two things apart. With `leaving=1`, sent by a page
   that goes away, it marks a departure whatever the state of the
   analysis. Without it, the page says that it holds the result, which is
@@ -257,7 +262,8 @@ For the administrator:
 - A test suite, `python3 -m unittest`, with a fake UCI engine, a fake
   explorer, the front under `php -S` and the page in a browser.
 
-[unreleased]: https://github.com/deuza/ianalyze-web/compare/v0.1.2...HEAD
+[unreleased]: https://github.com/deuza/ianalyze-web/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/deuza/ianalyze-web/compare/v0.1.2...v1.0.0
 [0.1.2]: https://github.com/deuza/ianalyze-web/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/deuza/ianalyze-web/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/deuza/ianalyze-web/releases/tag/v0.1.0

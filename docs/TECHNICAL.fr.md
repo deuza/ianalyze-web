@@ -19,6 +19,7 @@ Ce document va plus loin. Il s'adresse à qui veut comprendre comment la page, l
 - [9. Durcissement](#9-durcissement)
 - [10. Tests](#10-tests)
 - [11. Reprendre le projet](#11-reprendre-le-projet)
+- [12. Ce que garantit une version](#12-ce-que-garantit-une-version)
 
 ## 1. Les parties
 
@@ -449,3 +450,24 @@ Quelques remarques sont connues et acceptées :
 - Le travail se fait sur la branche `dev` ; `main` ne reçoit que les versions publiées.
 - Les versions suivent le [versionnage sémantique](https://semver.org/), le CHANGELOG suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) : entre deux fusions, tout va sous Unreleased.
 - La version vit dans `ianalyze_web/__init__.py`, d'où dérive le User-Agent envoyé à Lichess.
+
+## 12. Ce que garantit une version
+
+À partir de la 1.0.0, les numéros veulent dire ce que dit le [versionnage sémantique](https://semver.org/) : un changement qui casse ce qui est listé ici prend une nouvelle version majeure, un ajout qui ne casse rien une mineure, un correctif un patch.
+
+Ce sur quoi une installation et ses utilisateurs peuvent compter :
+
+| Quoi | Où c'est décrit |
+|---|---|
+| l'adresse de la page, `/ianalyze/`, sous les deux configurations de serveur | [deploy/INSTALL.fr.md](../deploy/INSTALL.fr.md) |
+| la disposition d'une installation : les dossiers, le nom du service, de son utilisateur et de son groupe | [deploy/INSTALL.fr.md](../deploy/INSTALL.fr.md) |
+| le fichier de réglages : ses sections, les noms de ses réglages et ce que chacun veut dire | section 8, [deploy/ianalyze-web.ini](../deploy/ianalyze-web.ini) |
+| les commandes `worker`, `check-config` et `install-catalog`, et les options de `deploy/uninstall.sh` | sections 6 et 8, [deploy/INSTALL.fr.md](../deploy/INSTALL.fr.md) |
+| l'archive : les noms de ses fichiers, les clés de `collection.json` et de `stockfish/evaluations.json`, les sections de `summary.md` | section 7 |
+| les deux voies, une archive avec son prompt ou un prompt court seul, et les questions du formulaire | le README |
+
+Une version mineure peut ajouter un réglage dont la valeur par défaut ne change rien, un fichier ou une clé à l'archive, une question au formulaire. Elle peut aussi changer la valeur par défaut d'un réglage, et le dit dans le CHANGELOG.
+
+Ce qui est interne, et peut changer à n'importe quelle version : le dossier d'échange et ses marques, les points d'entrée du front web et ce qu'ils répondent, auxquels seule la page de la même version parle, la commande `collect`, les modules Python, la formulation des prompts, de la page et des messages, et les tests.
+
+Une mise à jour qui demande plus que `git pull` et un redémarrage, une configuration ou une unité à recopier, est dite dans le CHANGELOG sous la version qui la demande.

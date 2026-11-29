@@ -19,6 +19,7 @@ This document goes further. It is meant for whoever wants to understand how the 
 - [9. Hardening](#9-hardening)
 - [10. Tests](#10-tests)
 - [11. Taking over the project](#11-taking-over-the-project)
+- [12. What a version guarantees](#12-what-a-version-guarantees)
 
 ## 1. The parts
 
@@ -449,3 +450,24 @@ Some remarks are known and accepted:
 - Work goes on the branch `dev`; `main` only receives the published versions.
 - The versions follow [Semantic Versioning](https://semver.org/), the CHANGELOG [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): between two merges, everything goes under Unreleased.
 - The version lives in `ianalyze_web/__init__.py`, from which the User-Agent sent to Lichess derives.
+
+## 12. What a version guarantees
+
+From 1.0.0 on, the numbers mean what [Semantic Versioning](https://semver.org/) says: a change that breaks what is listed here takes a new major version, an addition that breaks nothing a minor one, a fix a patch.
+
+What an installation and its users may rely on:
+
+| What | Where it is described |
+|---|---|
+| the address of the page, `/ianalyze/`, under both server configurations | [deploy/INSTALL.md](../deploy/INSTALL.md) |
+| the layout of an installation: the directories, the name of the service, of its user and of its group | [deploy/INSTALL.md](../deploy/INSTALL.md) |
+| the settings file: its sections, the names of its settings and what each one means | section 8, [deploy/ianalyze-web.ini](../deploy/ianalyze-web.ini) |
+| the commands `worker`, `check-config` and `install-catalog`, and the options of `deploy/uninstall.sh` | sections 6 and 8, [deploy/INSTALL.md](../deploy/INSTALL.md) |
+| the archive: the names of its files, the keys of `collection.json` and of `stockfish/evaluations.json`, the sections of `summary.md` | section 7 |
+| the two routes, an archive with its prompt or a short prompt alone, and the questions of the form | the README |
+
+A minor version may add a setting with a default that changes nothing, a file or a key to the archive, a question to the form. It may also change the default of a setting, and says so in the CHANGELOG.
+
+What is internal, and may change in any version: the exchange directory and its marks, the entry points of the web front and what they answer, which only the page of the same version talks to, the command `collect`, the Python modules, the wording of the prompts, of the page and of the messages, and the tests.
+
+An update that needs more than `git pull` and a restart, a configuration or a unit to copy again, is said in the CHANGELOG under the version that asks for it.
