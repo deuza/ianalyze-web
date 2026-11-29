@@ -712,6 +712,22 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
   version). À la fusion : `git rm -f CLAUDE.md`, comme toujours.
 - L'unité a changé depuis la 0.1.2 (lot 17) : dit dans le CHANGELOG.
 
+## Après la 1.0.0
+
+- 1.0.0 publiée le 29 novembre 2026 : `main` à `97f8ee9`, tag signé
+  `v1.0.0` (clé `A91AD62A5CB89279`, identifiant constaté, clé publique
+  absente du bac à sable), release GitHub. Suite sur la VM réinstallée :
+  223 tests OK, 15 sautés (navigateur).
+- Jeton Lichess de session : révoqué par l'utilisateur, vérifié à sa
+  demande (401 sur `/api/account`). Prompt pour IAnalyze remis.
+- Lot 21 : le test `test_result_written_twice` de `test_pgn.py`
+  laissait le journal du coeur s'écrire au milieu des points de la
+  suite (remarque de l'utilisateur). Il branche maintenant un puits et
+  vérifie la ligne. Tests seulement, pas de version.
+- Idées données pour la suite, non décidées : vérificateur dans la
+  page (mon conseil), autres sources que Lichess, file d'attente,
+  compteur anonyme, sonde de santé, interface en français.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
