@@ -355,6 +355,22 @@ Connu, non corrigé, à reprendre après la 0.1.0 :
   défauts jamais pris de `summary.py` et d'`explorer.py`, le chemin
   Homebrew de macOS, les conditions de modèle sans usage.
 
+## Après la 0.1.0
+
+- 0.1.0 publiée le 29 novembre 2026 par l'utilisateur : `main` à
+  `4c38afe` (fusion de `dev` à `772231b`, sans CLAUDE.md), tag signé
+  `v0.1.0`, release GitHub. Lot 8 validé par lui sur chess.deuza.net,
+  de bout en bout avec le zip, et sous Firefox.
+- Lot 9 : sur la VM, `test_release_during_the_analysis_says_the_page_
+  is_leaving` a échoué une fois sur deux lancements. Cause reproduite
+  ici : `_page_left` comparait la marque `gone` à `started_wall`
+  (`time.time()`), alors que la date d'un fichier vient de l'horloge
+  grossière du noyau, en retard de quelques millisecondes. Écart mesuré
+  dans le bac à sable entre lancement et marque : 0,2 ms. La marque
+  n'est plus comparée qu'au fichier de battement. Ne pas comparer une
+  date de fichier à `time.time()` quand quelques millisecondes comptent.
+- À faire : une ligne sur `pyproject.toml` dans TECHNICAL.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de

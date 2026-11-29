@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A page closed within milliseconds of the start of its analysis was
+  not seen as gone: the analysis went on until `heartbeat_timeout`. The
+  mark of the departure was compared with a time read on another clock
+  than that of the files. Seen as a test that failed now and then on a
+  fast machine.
+
 ## [0.1.0] - 2026-11-29
 
 First published version: [IAnalyze](https://github.com/deuza/IAnalyze)

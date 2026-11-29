@@ -326,6 +326,27 @@ class Departures(WorkerCase):
         self.assertFalse(self.engine_alive())
         self.assertEqual(self.leftovers(), [])
 
+    def test_page_that_left_right_after_the_start(self) -> None:
+        # The date of a file can be a few milliseconds behind the time
+        # read at the start of the analysis: the mark must hold all the
+        # same. Seen on a fast machine, where the mark was forgotten and
+        # the analysis went on.
+        worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: worker.current is not None)
+        job = worker.current
+        assert job is not None
+        mark = self.base / "incoming" / ("gone." + identifier)
+        mark.touch()
+        before = job.started_wall - 0.002
+        os.utime(mark, (before, before))
+        worker.step()
+        self.assertTrue(mark.exists())
+        self.until(worker, lambda: worker.current is None, limit=10)
+        self.assertFalse(self.engine_alive())
+        self.assertEqual(self.leftovers(), [])
+
     def test_page_that_left_and_came_back(self) -> None:
         worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
         identifier = self.front.submit()
