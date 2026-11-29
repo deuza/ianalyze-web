@@ -15,7 +15,7 @@ whole collection is a function (collect.py).
 
 #: Version of the application, following semantic versioning. It is
 #: repeated in the user agent header: this is the only place to change.
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 #: Address of the project repository, quoted at the top of the analysis
 #: prompt so that the analyst, or anyone the prompt is passed on to,

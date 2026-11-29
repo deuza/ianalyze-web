@@ -3,7 +3,7 @@
 
 [tool.ruff]
 line-length = 79
-target-version = "py311"
+target-version = "py313"
 
 [tool.ruff.lint]
 # UP031: formatting with "%" is the style of the code taken from IAnalyze.

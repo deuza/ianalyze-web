@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-29
+
+### Changed
+
+- `pyproject.toml` names Python 3.13 as the target of the formatter, the
+  version the project is tested on, and `docs/TECHNICAL.md` says what
+  this file is for.
+
+### Fixed
+
+- A page closed within milliseconds of the start of its analysis was
+  not seen as gone: the analysis went on until `heartbeat_timeout`. The
+  mark of the departure was compared with a time read on another clock
+  than that of the files. Seen as a test that failed now and then on a
+  fast machine.
+
 ## [0.1.0] - 2026-11-29
 
 First published version: [IAnalyze](https://github.com/deuza/IAnalyze)
@@ -89,5 +105,6 @@ For the administrator:
 - A test suite, `python3 -m unittest`, with a fake UCI engine, a fake
   explorer, the front under `php -S` and the page in a browser.
 
-[unreleased]: https://github.com/deuza/ianalyze-web/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/deuza/ianalyze-web/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/deuza/ianalyze-web/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/deuza/ianalyze-web/releases/tag/v0.1.0

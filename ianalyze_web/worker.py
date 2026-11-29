@@ -543,15 +543,22 @@ class Worker:
         self.current = None
         self._free_slot()
 
-    def _last_news(self, job: Job) -> float:
-        """Time of the last heartbeat of the page, or of the start."""
+    def _last_beat(self, job: Job) -> float | None:
+        """Date of the last heartbeat of the page, None without one."""
         try:
             status = os.lstat(self.incoming / ("beat.%s" % job.identifier))
         except OSError:
-            return job.started_wall
+            return None
         if not stat.S_ISREG(status.st_mode):
+            return None
+        return status.st_mtime
+
+    def _last_news(self, job: Job) -> float:
+        """Time of the last heartbeat of the page, or of the start."""
+        beat = self._last_beat(job)
+        if beat is None:
             return job.started_wall
-        return max(job.started_wall, status.st_mtime)
+        return max(job.started_wall, beat)
 
     def _page_left(self, job: Job) -> bool:
         """
@@ -561,6 +568,12 @@ class Worker:
         reloaded leaves the same one, then asks for news again within a
         second: a heartbeat newer than the mark cancels it. Without one
         after leave_grace seconds, the page is gone for good.
+
+        The mark is only compared with the heartbeat, two dates of files
+        given by the same clock. The start of the analysis is read on the
+        precise clock, which runs a few milliseconds ahead of that of the
+        files: compared with it, a mark left right after the start looked
+        older than the start, and was forgotten.
         """
         mark = self.incoming / ("gone.%s" % job.identifier)
         try:
@@ -569,7 +582,8 @@ class Worker:
             return False
         if not stat.S_ISREG(status.st_mode):
             return False
-        if self._last_news(job) > status.st_mtime:
+        beat = self._last_beat(job)
+        if beat is not None and beat > status.st_mtime:
             # The page is back: the mark is forgotten.
             with contextlib.suppress(OSError):
                 mark.unlink()
