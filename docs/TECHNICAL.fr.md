@@ -103,7 +103,7 @@ Quatre points d'entrée dans `www/`, sans session, sans cookie et sans base de d
 | Fichier | Méthode | Réponses |
 |---|---|---|
 | `submit.php` | POST | 202 `{"status": "queued", "id"}` ; 503 `busy` avec `Retry-After` ; 503 `unavailable` quand le worker ne tourne pas ; 400 avec un message |
-| `status.php` | GET `id` | l'état ; à `done`, le texte du prompt et `archive`, vrai ou faux, jamais un nom de fichier ; 404 `unknown` |
+| `status.php` | GET `id` | l'état, `queued` tant que la demande attend encore le worker ; à `done`, le texte du prompt et `archive`, vrai ou faux, jamais un nom de fichier ; 404 `unknown` |
 | `download.php` | GET `id` | l'archive ; il n'efface rien |
 | `release.php` | POST `id` | 204 : le résultat peut être effacé ou, tant que l'analyse tourne, la page s'en va ; 404 `unknown` |
 
@@ -112,7 +112,7 @@ Quatre points d'entrée dans `www/`, sans session, sans cookie et sans base de d
 **Ce que `submit.php` contrôle**, c'est la forme, pas le fond :
 
 - une liste blanche de champs : `pgn` ou `source`, `route` (`zip` ou `prompt`), et les douze réponses d'`ANSWER_FIELDS` dans `ianalyze_web/answers.py`. Un champ inconnu refuse la demande
-- des chaînes seulement : `pgn[]=x` fait construire un tableau à PHP, qui est lu comme un champ absent
+- des chaînes seulement : `pgn[]=x` fait construire un tableau à PHP, qui est lu comme un champ absent pour la partie, et refusé pour une réponse
 - 255 caractères par réponse, en UTF-8 valide, et un PGN de 200 000 octets au plus. Cette dernière borne est une garde large : la vraie, `max_pgn_bytes`, est un réglage que seul le worker lit
 
 La partie et les réponses elles-mêmes sont jugées par la collecte.
@@ -141,7 +141,7 @@ Trois vues, le formulaire, l'attente et le résultat, une seule visible à la fo
 
 **L'icône** est `favicon.svg`, un émoji dessiné par la police du visiteur : la seule image de la page, et la raison du `img-src 'self'` de la politique.
 
-**L'archive** est prise dans la mémoire de la page, puis remise au navigateur par un clic que fait le script. Le lien reste, pour l'enregistrer de nouveau. Que le navigateur demande où enregistrer le fichier dépend de ses réglages.
+**L'archive** est chargée dans la mémoire de la page, puis remise au navigateur par un clic que fait le script. Le lien reste, pour l'enregistrer de nouveau. Que le navigateur demande où enregistrer le fichier dépend de ses réglages.
 
 ## 6. Le worker
 
@@ -161,7 +161,7 @@ Trois vues, le formulaire, l'attente et le résultat, une seule visible à la fo
 
 **La collecte tourne dans une session à elle.** Pour l'arrêter, le worker envoie SIGTERM, que la collecte traite en arrêtant son moteur et en retirant ses fichiers partiels. Après `stop_grace` secondes, tout le groupe de processus est tué. Le groupe est tué après chaque collecte de toute façon, contre un moteur qui lui aurait survécu.
 
-**L'issue** revient par un code de retour et un objet JSON sur la sortie standard : 0 fait, 3 demande refusée, 4 panne du serveur, 143 interrompu.
+**L'issue** revient par un code de retour et un objet JSON sur la sortie standard, que le worker envoie dans un fichier de `work/<id>/` (un tube bloquerait une collecte qui écrit plus qu'il ne contient) : 0 fait, 3 demande refusée, 4 panne du serveur, 143 interrompu.
 
 **L'explorateur.** Une collecte cesse de l'interroger au premier HTTP 429, sans nouvel essai, et le dit dans son issue. Le worker lance alors les collectes suivantes avec `--no-explorer` pendant `explorer_rest` secondes. Un HTTP 401, un jeton refusé, arrête la collecte : la page dit que le serveur n'a pas pu finir l'analyse, et le journal dit pourquoi.
 
@@ -240,7 +240,7 @@ cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
 
 **Ce que sert le serveur web.** Seulement `www/`, par un alias : ni le dossier `.git`, ni le paquet Python, ni les tests, ni les réglages ne sont dessous. `www/lib/` est refusé par le serveur, et verrouillé par le code.
 
-**En-têtes**, posés par la configuration du serveur sur tout ce qui est sous `/ianalyze-web/` : `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, et la politique de sécurité du contenu :
+**En-têtes**, posés par la configuration du serveur sur tout ce qui est sous `/ianalyze-web/` (avec nginx, les trois premiers partent pour tout le bloc `server`) : `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, et la politique de sécurité du contenu :
 
 ```text
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';

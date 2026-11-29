@@ -6,6 +6,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from collections.abc import Callable
@@ -261,6 +262,55 @@ class Departures(WorkerCase):
         self.until(worker, lambda: worker.current is None)
         self.assertEqual(self.leftovers(), [])
 
+    def test_huge_refusal_does_not_hold_the_slot(self) -> None:
+        # One error of python-chess per variation: the message of the
+        # refusal once outgrew the pipe it was written to, and the
+        # collection waited for ever with the slot.
+        worker = self.worker()
+        game = '[Event "x"]\n\n1. e4 ' + "(1. d4 Ke5) " * 2000 + "e5 1-0\n"
+        identifier = self.front.submit(game.encode())
+        assert identifier is not None
+        self.until(worker, lambda: self.status(identifier) != "running")
+        state = self.front.state(identifier)
+        assert state is not None
+        self.assertEqual(state["status"], "refused")
+        self.assertRegex(state["message"], r"; and \d{4} more\Z")
+        self.assertLess(len(state["message"]), 2001)
+        self.assertFalse(worker.slot.exists())
+
+    def test_messages_carry_no_path_of_the_server(self) -> None:
+        worker = self.worker()
+        identifier = self.front.submit()
+        assert identifier is not None
+        seen: list[str] = []
+        end = time.monotonic() + 30
+        while time.monotonic() < end:
+            worker.step()
+            state = self.front.state(identifier)
+            if state and state.get("message"):
+                seen.append(state["message"])
+            if state and state["status"] != "running":
+                break
+        self.assertTrue(any("Working folder: analysis-" in m for m in seen))
+        for message in seen:
+            self.assertNotIn(str(self.base), message)
+            self.assertNotIn(identifier, message)
+
+    def test_journal_carries_no_identifier(self) -> None:
+        FakeExplorer.refuse = {0: 401}
+        worker = self.worker("enabled = yes")
+        with tempfile.TemporaryFile() as journal:
+            worker.child_stderr = journal.fileno()
+            identifier = self.front.submit()
+            assert identifier is not None
+            self.until(worker, lambda: self.status(identifier) != "running")
+            journal.seek(0)
+            text = journal.read().decode()
+        self.assertEqual(self.status(identifier), "failed")
+        self.assertIn("HTTP 401", text)
+        self.assertNotIn(identifier, text)
+        self.assertNotIn(str(self.base), text)
+
     def test_page_that_left_and_did_not_come_back(self) -> None:
         worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
         identifier = self.front.submit()
@@ -391,7 +441,7 @@ class Requests(WorkerCase):
     def test_too_large(self) -> None:
         worker = self.worker("max_pgn_bytes = 100")
         self.assertTrue(
-            self.front.drop({"id": "0" * 32, "source": "x" * 70000})
+            self.front.drop({"id": "0" * 32, "source": "x" * 340000})
         )
         self.rejected(worker)
 

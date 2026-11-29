@@ -430,8 +430,7 @@ def collect_explorer(
             raise SystemExit(
                 "Explorer: the token is refused (HTTP 401), it is wrong, "
                 "expired or revoked. Replace it in its file (setting "
-                "token_file), or disable the explorer. Working folder "
-                "kept: %s" % folder
+                "token_file), or disable the explorer."
             )
 
         # An answer whose "moves" key is missing or is not a list cannot

@@ -9,12 +9,9 @@ import pathlib
 import re
 import tempfile
 import urllib.error
-import urllib.parse
 import urllib.request
 
 import chess
-import chess.engine
-import chess.pgn
 
 from . import USER_AGENT
 from .progress import log

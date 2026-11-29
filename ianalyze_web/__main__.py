@@ -6,6 +6,7 @@ Command line of the package, for the worker and the administrator.
     python3 -m ianalyze_web worker [--config FILE]
     python3 -m ianalyze_web collect --request FILE --output DIR
                                     [--config FILE] [--state FILE]
+                                    [--no-explorer] [--verbose]
 
 "worker" is the service: it serves the requests that the web front drops
 in the exchange directory, one at a time (see worker.py), until SIGTERM.
@@ -34,6 +35,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import signal
 import sys
 
@@ -56,6 +58,35 @@ from .worker import Worker, note
 EXIT_REFUSED = 3
 EXIT_FAILED = 4
 EXIT_INTERRUPTED = 143
+
+#: Longest message written in the outcome: the worker reads a bounded
+#: file, and the player a bounded message.
+OUTCOME_MESSAGE_MAX = 2000
+
+
+def hide_paths(text: str, folders: list[str], keep_name: bool) -> str:
+    """
+    Removes from a message the paths that lie under the given folders.
+
+    The messages of the collection were written for a terminal, where a
+    path helps. Here the folders are named after the identifier of the
+    analysis: the player has no use for the layout of the server, and
+    the journal must carry no identifier. With keep_name, a path is
+    reduced to its last component, a file name; without it, to nothing
+    but a word.
+    """
+
+    def short(match: re.Match[str]) -> str:
+        if keep_name:
+            return os.path.basename(match.group(0).rstrip("/")) or "folder"
+        return "(path withheld)"
+
+    for folder in folders:
+        if not folder:
+            continue
+        pattern = re.escape(folder.rstrip("/")) + r"(?:/[^\s\"',;]*)?"
+        text = re.sub(pattern, short, text)
+    return text
 
 
 def read_request(path: str) -> dict:
@@ -105,8 +136,14 @@ def run_collect(options: argparse.Namespace) -> int:
                 json.dumps(state, ensure_ascii=False),
             )
 
+    # What the messages must not show: where the analysis lives.
+    folders = [
+        os.path.abspath(options.output),
+        os.path.dirname(os.path.abspath(options.request)),
+    ]
+
     def on_log(message: str) -> None:
-        state["message"] = message
+        state["message"] = hide_paths(message, folders, keep_name=True)
         if options.verbose:
             sys.stderr.write(message + "\n")
         save()
@@ -116,6 +153,9 @@ def run_collect(options: argparse.Namespace) -> int:
         save()
 
     def outcome(code: int, **fields: object) -> int:
+        message = fields.get("message")
+        if isinstance(message, str):
+            fields["message"] = message[:OUTCOME_MESSAGE_MAX]
         sys.stdout.write(json.dumps(fields, ensure_ascii=False) + "\n")
         return code
 
@@ -150,7 +190,11 @@ def run_collect(options: argparse.Namespace) -> int:
         # SystemExit carries the stop of a check made outside collect():
         # the configuration.
         text = err.code if isinstance(err, SystemExit) else err
-        sys.stderr.write(RE_CONTROLS.sub("", str(text)) + "\n")
+        # For the journal: no identifier, hence no path of the analysis.
+        line = RE_CONTROLS.sub("", str(text))
+        if not options.verbose:
+            line = hide_paths(line, folders, keep_name=False)
+        sys.stderr.write(line + "\n")
         return outcome(EXIT_FAILED, status="failed")
     except Interrupted:
         return outcome(EXIT_INTERRUPTED, status="interrupted")

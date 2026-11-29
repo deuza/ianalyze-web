@@ -149,9 +149,10 @@ apache2ctl configtest && systemctl reload apache2
 [nginx/ianalyze-web.conf](nginx/ianalyze-web.conf) is a whole server
 block, to be adapted: on a server that already has its own, move the
 `map` into the `http` block, and the `add_header` lines and the three
-locations into the existing `server` block. The user of nginx, `www-data`
-on Debian, is the one that joins the group in step 6, if php-fpm runs
-under another one.
+locations into the existing `server` block. The user that joins the
+group in step 6 is the one of the php-fpm pool, `www-data` on Debian,
+not the one of nginx if they differ: only PHP enters the exchange
+directory.
 
 ```bash
 cp /opt/ianalyze-web/app/deploy/nginx/ianalyze-web.conf /etc/nginx/sites-available/
@@ -168,18 +169,19 @@ nginx -t && systemctl reload nginx
 ## 9. Checks
 
 The page answers 200 with its content security policy, the PHP includes
-answer 403, and a deposit without a game is refused with a reason:
+answer 403, and a deposit without a game is refused with a reason.
+Replace `example.org` with the name of your server:
 
 ```bash
-curl -sI https://chess.deuza.net/ianalyze-web/ | grep -i -E '^HTTP|content-security'
+curl -sI https://example.org/ianalyze-web/ | grep -i -E '^HTTP|content-security'
 ```
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://chess.deuza.net/ianalyze-web/lib/exchange.php
+curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze-web/lib/exchange.php
 ```
 
 ```bash
-curl -s -X POST https://chess.deuza.net/ianalyze-web/submit.php
+curl -s -X POST https://example.org/ianalyze-web/submit.php
 ```
 
 Then open the page in a browser and send a short game.

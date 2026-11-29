@@ -23,7 +23,7 @@ The LLM explains, it does not compute: the evaluations come from Stockfish, the 
 
 *The page produces no analysis: it gives the analyst reliable figures, and the prompt makes it stick to them.*
 
-For a same game, the same answers and the same settings, the archive and the prompts are those that the command line of IAnalyze 5.0.1 writes.
+For a same game, the same answers and the same settings, the archive and the prompts are those that the command line of IAnalyze 5.0.1 writes, apart from the lines that name the program and the source of the game (see [docs/TECHNICAL.md](docs/TECHNICAL.md)).
 
 ## Contents
 
@@ -65,14 +65,14 @@ They are those of IAnalyze. All are optional: an empty field keeps its default, 
 | Your usual time control | `15+10`, `14 days`, `10 moves in 50 days`, `5 days + 36 hours` |
 | Annotator of the final PGN | left empty, the analyst names itself |
 
-These four answers do not depend on a game: they are kept in your browser for the next one, never on the server. A link forgets them.
+These four answers do not depend on a game: they are kept in your browser for the next one, never on the server. A link forgets them and clears the form.
 
 | About this game | |
 |---|---|
 | Scope | the first N moves, or the whole game |
-| What you want to understand | |
+| What you want to understand | what you want to understand |
 | Particular context | time trouble, fatigue, unknown opening, particular opponent |
-| Other comments to include in the final PGN | |
+| Other comments to include in the final PGN | other comments to include |
 
 The side you played, your name, the name of your opponent and the time control of the game are only asked when the game does not give them.
 
@@ -118,7 +118,7 @@ Nothing.
 
 - The game, the answers and the result live in memory (`/run`), never on a disk, and only as long as they are needed.
 - The page takes the result as soon as the analysis is done, and has the server erase it at once.
-- An analysis whose page is gone is stopped and erased after three minutes.
+- An analysis whose page is closed is stopped and erased within seconds; one whose page stops asking for news, after three minutes.
 - The journal of the service names neither a move, nor a player, nor an address.
 - No account, no cookie, no session, no database.
 

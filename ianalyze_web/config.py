@@ -234,6 +234,10 @@ def check_config(config: Config) -> Config:
     def refuse(message: str) -> SystemExit:
         return SystemExit("Configuration: %s" % message)
 
+    # A relative path would be read from the working directory of the
+    # worker, which creates and empties what it finds there.
+    if not os.path.isabs(config.exchange_dir):
+        raise refuse("exchange_dir must be an absolute path")
     for name in ("pause", "min_frequency"):
         if not math.isfinite(getattr(config, name)):
             raise refuse("%s must be a finite number" % name)

@@ -4,7 +4,8 @@
  * Three views, one visible at a time: the form, the wait, the result.
  * The page talks to four entry points: submit.php drops the request,
  * status.php gives the state of the analysis, download.php serves the
- * archive, release.php tells the server that the result is fetched.
+ * archive, release.php tells the server that the result is fetched,
+ * or that the page is leaving.
  *
  * Nothing waits on the server once an analysis is done: the page takes
  * the prompt and the archive at once, then has the server erase them.
@@ -91,12 +92,17 @@
     // simply remembers nothing.
     // -----------------------------------------------------------------
 
+    /*
+     * The storage is named, not passed: a browser that forbids it throws
+     * as soon as window.localStorage is read, and that must happen
+     * inside the try.
+     */
     function store(area, key, value) {
         try {
             if (value === null) {
-                area.removeItem(key);
+                window[area].removeItem(key);
             } else {
-                area.setItem(key, value);
+                window[area].setItem(key, value);
             }
         } catch {
             // Storage disabled or full: the page works without it.
@@ -105,7 +111,7 @@
 
     function recall(area, key) {
         try {
-            return area.getItem(key);
+            return window[area].getItem(key);
         } catch {
             return null;
         }
@@ -116,13 +122,13 @@
         SETTINGS_FIELDS.forEach(function (name) {
             settings[name] = byId(name).value.trim();
         });
-        store(window.localStorage, SETTINGS_KEY, JSON.stringify(settings));
+        store('localStorage', SETTINGS_KEY, JSON.stringify(settings));
     }
 
     function loadSettings() {
         var settings;
         try {
-            settings = JSON.parse(recall(window.localStorage, SETTINGS_KEY) || '{}');
+            settings = JSON.parse(recall('localStorage', SETTINGS_KEY) || '{}');
         } catch {
             return;
         }
@@ -138,7 +144,7 @@
 
     /** Forgets the answers kept in the browser, and empties the form. */
     function forgetSettings() {
-        store(window.localStorage, SETTINGS_KEY, null);
+        store('localStorage', SETTINGS_KEY, null);
         // Every field goes back to what the page showed at first: the
         // game, the answers, the origin and the route.
         form.reset();
@@ -302,9 +308,18 @@
     /**
      * Decodes the bytes of a PGN file. UTF-8 when the bytes allow it;
      * otherwise Windows-1252, the encoding of many older chess programs,
-     * which reads any byte. The server decodes what it receives again.
+     * which reads any byte. UTF-16 when a byte order mark announces it. The server decodes what it receives again.
      */
     function decodeGame(bytes) {
+        var head = new window.Uint8Array(bytes.slice(0, 2));
+
+        // UTF-16 says so in its first two bytes, the byte order mark.
+        if (head.length === 2 && head[0] === 0xFF && head[1] === 0xFE) {
+            return new window.TextDecoder('utf-16le').decode(bytes);
+        }
+        if (head.length === 2 && head[0] === 0xFE && head[1] === 0xFF) {
+            return new window.TextDecoder('utf-16be').decode(bytes);
+        }
         try {
             return new window.TextDecoder('utf-8', { fatal: true }).decode(bytes);
         } catch {
@@ -399,7 +414,7 @@
 
     function startWaiting(id) {
         job = id;
-        store(window.sessionStorage, JOB_KEY, id);
+        store('sessionStorage', JOB_KEY, id);
         byId('wait-phase').textContent = 'Waiting for the server.';
         byId('wait-bar').max = 1;
         byId('wait-bar').value = 0;
@@ -416,7 +431,7 @@
     function forgetJob() {
         stopWaiting();
         job = null;
-        store(window.sessionStorage, JOB_KEY, null);
+        store('sessionStorage', JOB_KEY, null);
     }
 
     function backToForm(text) {
@@ -523,7 +538,7 @@
             release(id);
             if (job === id) {
                 job = null;
-                store(window.sessionStorage, JOB_KEY, null);
+                store('sessionStorage', JOB_KEY, null);
             }
         }).catch(function () {
             // The archive stays on the server for a while: the link
@@ -564,9 +579,16 @@
         } else if (state.status === 'failed') {
             release(job);
             backToForm('The server could not complete the analysis. Try again later.');
+        } else if (code === 400) {
+            // The identifier itself is refused: asking again changes
+            // nothing.
+            backToForm('This analysis cannot be followed any more. Start it again.');
         } else {
             if (state.status === 'running') {
                 showProgress(state);
+            } else if (code !== 200) {
+                // An error of the server: the analysis may well go on.
+                setMessage('wait-message', 'The server answered with an error, trying again...', 'error');
             }
             pollTimer = window.setTimeout(poll, POLL_SECONDS * 1000);
         }
@@ -649,7 +671,7 @@
     // it with a result loses the result, which is no longer on the
     // server: the browser asks for a confirmation.
     window.addEventListener('beforeunload', function (event) {
-        if ((job !== null && pollTimer !== null) || resultPending) {
+        if (job !== null || resultPending) {
             event.preventDefault();
             event.returnValue = '';
         }
@@ -678,7 +700,7 @@
 
     // An analysis left under way by a reload of the page is taken back.
     (function () {
-        var kept = recall(window.sessionStorage, JOB_KEY);
+        var kept = recall('sessionStorage', JOB_KEY);
         if (kept && /^[0-9a-f]{32}$/.test(kept)) {
             startWaiting(kept);
         }

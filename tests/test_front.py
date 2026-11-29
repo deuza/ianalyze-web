@@ -250,6 +250,47 @@ class Limits(FrontCase):
         self.assertFalse(self.engine_alive())
         self.assertEqual(self.leftovers(), [])
 
+    def test_game_between_the_two_bounds_is_refused_aloud(self) -> None:
+        # Larger than max_pgn_bytes, smaller than the bound of the front:
+        # the worker once dropped it without a state.
+        worker = self.worker()
+        game = '[Event "x"]\n\n1. e4 e5 {' + "x" * 160000 + "} *\n"
+        code, answer = self.submit(pgn=game)
+        self.assertEqual(code, 202)
+        identifier = answer["id"]
+        self.until(
+            worker,
+            lambda: self.status(identifier) not in ("queued", "running"),
+        )
+        code, state = self.json("/status.php?id=" + identifier)
+        self.assertEqual((code, state["status"]), (200, "refused"))
+        self.assertIn("PGN too large", state["message"])
+
+    def test_beacon_with_a_null_origin(self) -> None:
+        # What a browser may send with navigator.sendBeacon under the
+        # policy "no-referrer": its own word that the request is from
+        # this site, and "Origin: null".
+        worker = self.worker(FAKE_ENGINE_HANG="1")
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "running")
+        code, _headers, _body = self.call(
+            "/release.php",
+            {"id": identifier},
+            headers={"Sec-Fetch-Site": "same-origin", "Origin": "null"},
+        )
+        self.assertEqual(code, 204)
+        code, _headers, _body = self.call(
+            "/release.php",
+            {"id": identifier},
+            headers={"Sec-Fetch-Site": "cross-site", "Origin": "null"},
+        )
+        self.assertEqual(code, 403)
+        code, _headers, _body = self.call(
+            "/release.php", {"id": identifier}, headers={"Origin": "null"}
+        )
+        self.assertEqual(code, 403)
+
     def test_page_that_comes_back_keeps_its_analysis(self) -> None:
         worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
         _code, answer = self.submit()
@@ -513,14 +554,25 @@ class Page(FrontCase):
     def test_links_out_of_the_site_leak_nothing(self) -> None:
         page = self.call("/index.php")[2].decode("utf-8")
         links = re.findall(r'<a ([^>]*href="https?://[^>]*)>', page)
-        self.assertGreaterEqual(len(links), 5)
-        in_the_form = [link for link in links if "target=" in link]
-        self.assertEqual(
-            sorted(re.findall(r'href="([^"]+)"', " ".join(in_the_form))),
-            ["https://claude.ai/", "https://scidvspc.sourceforge.net/"],
-        )
-        for link in in_the_form:
+        self.assertEqual(len(links), 5)
+        # Each opens a tab of its own: followed in place during the wait,
+        # a link would close the page, and stop the analysis.
+        for link in links:
+            self.assertIn('target="_blank"', link)
             self.assertIn('rel="noopener noreferrer"', link)
+
+    def test_advice_on_the_route_is_folded(self) -> None:
+        page = self.call("/index.php")[2].decode("utf-8")
+        folded = re.search(
+            r'<details class="hint">\s*<summary>Which one\?</summary>'
+            r"(.*?)</details>",
+            page,
+            re.DOTALL,
+        )
+        assert folded is not None
+        self.assertIn("claude.ai", folded.group(1))
+        # Folded unless the player opens it.
+        self.assertNotIn("<details open", page)
 
     def test_page_only(self) -> None:
         self.assertEqual(self.call("/index.php", {"x": "y"})[0], 405)

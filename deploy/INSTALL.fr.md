@@ -150,9 +150,9 @@ apache2ctl configtest && systemctl reload apache2
 [nginx/ianalyze-web.conf](nginx/ianalyze-web.conf) est un bloc `server`
 entier, à adapter : sur un serveur qui a déjà le sien, déplacez le `map`
 dans le bloc `http`, et les lignes `add_header` et les trois `location`
-dans le bloc `server` existant. L'utilisateur de nginx, `www-data` chez
-Debian, est celui qui rejoint le groupe à l'étape 6, si php-fpm tourne
-sous un autre.
+dans le bloc `server` existant. L'utilisateur qui rejoint le groupe à l'étape 6
+est celui du pool php-fpm, `www-data` chez Debian, et non celui de nginx
+s'ils diffèrent : seul PHP entre dans le dossier d'échange.
 
 ```bash
 cp /opt/ianalyze-web/app/deploy/nginx/ianalyze-web.conf /etc/nginx/sites-available/
@@ -170,18 +170,18 @@ nginx -t && systemctl reload nginx
 
 La page répond 200 avec sa politique de sécurité du contenu, les
 fichiers PHP inclus répondent 403, et un dépôt sans partie est refusé
-avec son motif :
+avec son motif. Remplacez `example.org` par le nom de votre serveur :
 
 ```bash
-curl -sI https://chess.deuza.net/ianalyze-web/ | grep -i -E '^HTTP|content-security'
+curl -sI https://example.org/ianalyze-web/ | grep -i -E '^HTTP|content-security'
 ```
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://chess.deuza.net/ianalyze-web/lib/exchange.php
+curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze-web/lib/exchange.php
 ```
 
 ```bash
-curl -s -X POST https://chess.deuza.net/ianalyze-web/submit.php
+curl -s -X POST https://example.org/ianalyze-web/submit.php
 ```
 
 Ouvrez ensuite la page dans un navigateur et envoyez une partie courte.

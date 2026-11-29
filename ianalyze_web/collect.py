@@ -502,7 +502,7 @@ def _collect_game(
     if prompt_only:
         archive = archive_path(folder)
     else:
-        archive = archive_folder(folder, False)
+        archive = archive_folder(folder)
 
     # -- Analysis prompt, written next to the archive -----------------------
     # After the archiving: a failure does not leave a prompt without an

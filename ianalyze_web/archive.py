@@ -21,7 +21,7 @@ def archive_path(folder: pathlib.Path) -> pathlib.Path:
     return folder.with_name(folder.name + ".zip")
 
 
-def archive_folder(folder: pathlib.Path, keep: bool) -> pathlib.Path:
+def archive_folder(folder: pathlib.Path) -> pathlib.Path:
     """
     Compresses the working folder into a zip, checks it, then deletes it.
 
@@ -93,10 +93,6 @@ def archive_folder(folder: pathlib.Path, keep: bool) -> pathlib.Path:
         with contextlib.suppress(OSError):
             partial_archive.unlink()
         raise
-
-    if keep:
-        log("Folder kept on request: %s" % folder)
-        return archive
 
     try:
         shutil.rmtree(folder)

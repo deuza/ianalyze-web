@@ -428,7 +428,7 @@ def collect_stockfish(
                 if "score" not in info:
                     raise SystemExit(
                         "The engine returned no evaluation for "
-                        "%s at ply %d." % (played_san, index + 1)
+                        "the move played at ply %d." % (index + 1)
                     )
                 if not info.get("pv"):
                     # A copy, as dict(info, pv=...) made: it keeps the

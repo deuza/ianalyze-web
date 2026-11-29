@@ -87,6 +87,8 @@ class ReadConfig(unittest.TestCase):
             "[worker]\nresult_ttl = 0\n",
             "[worker]\nstop_grace = soon\n",
             "[worker]\nleave_grace = 0\n",
+            "[worker]\nexchange_dir = run/ianalyze-web\n",
+            "[worker]\nexchange_dir =\n",
             "[worker]\nunknown = 1\n",
         ):
             with self.subTest(text=text):

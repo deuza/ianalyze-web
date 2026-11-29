@@ -75,6 +75,17 @@ REQUEST_MARGIN = 65536
 #: Longest message of a refusal passed on to the player.
 MESSAGE_MAX = 2000
 
+#: Largest outcome read from a collection. The collection bounds what it
+#: writes; this bound holds whatever it does.
+OUTCOME_MAX = 65536
+
+#: Bound of the game set by the front (IAW_PGN_BYTES_MAX in
+#: www/lib/exchange.php). The request is read up to there even when
+#: max_pgn_bytes is smaller: a game the front let through then reaches
+#: the collection, whose refusal comes back to the player, instead of
+#: being dropped here without a word.
+FRONT_PGN_MAX = 200000
+
 #: Seconds between two cleanups of the incoming directory, and age from
 #: which a file that belongs to no analysis is removed from it.
 CLEANUP_PERIOD = 30
@@ -83,7 +94,6 @@ STRAY_AGE = 60
 #: Modes of the directories. The group is that of the worker, which the
 #: user of the web server joins: it writes in incoming/ only, where the
 #: setgid bit gives its files the group of the worker.
-MODE_BASE = 0o750
 MODE_INCOMING = 0o2770
 MODE_JOBS = 0o750
 MODE_WORK = 0o700
@@ -119,6 +129,8 @@ class Job:
         self.folder = folder
         #: The collection, while it runs.
         self.process: subprocess.Popen | None = None
+        #: File that receives the outcome of the collection.
+        self.outcome: pathlib.Path | None = None
         #: Start, on the monotonic clock and on that of the files.
         self.started = time.monotonic()
         self.started_wall = time.time()
@@ -164,17 +176,18 @@ class Worker:
         self.rest_until = 0.0
         self._last_cleanup = 0.0
 
+        # The exchange directory itself may come from the service
+        # manager, with its own mode: it is created if missing, and its
+        # mode is left alone.
         for folder, mode in (
-            (self.base, MODE_BASE),
+            (self.base, None),
             (self.incoming, MODE_INCOMING),
             (self.jobs, MODE_JOBS),
             (self.work, MODE_WORK),
         ):
             try:
                 folder.mkdir(parents=True, exist_ok=True)
-                if folder != self.base:
-                    # The exchange directory itself may come from the
-                    # service manager, with its own mode.
+                if mode is not None:
                     folder.chmod(mode)
             except OSError as err:
                 raise SystemExit(
@@ -252,7 +265,8 @@ class Worker:
         a symbolic link, it must be a regular file, and its size is
         bounded before anything is read.
         """
-        limit = self.config.max_pgn_bytes * 4 // 3 + REQUEST_MARGIN
+        largest = max(self.config.max_pgn_bytes, FRONT_PGN_MAX)
+        limit = largest * 4 // 3 + REQUEST_MARGIN
         try:
             descriptor = os.open(
                 self.slot, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -375,18 +389,24 @@ class Worker:
             ]
             if time.monotonic() < self.rest_until:
                 command.append("--no-explorer")
+            # The outcome goes to a file, not to a pipe: a pipe is only
+            # read once the collection has ended, and a collection that
+            # writes more than a pipe holds would wait for ever, and keep
+            # the slot.
+            job.outcome = work / "outcome.json"
             # A session of its own: the collection and its engine form a
             # process group that can be killed as a whole. The umask
             # leaves its files readable by the group, hence by the front.
-            job.process = subprocess.Popen(
-                command,
-                cwd=pathlib.Path(__file__).resolve().parent.parent,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=self.child_stderr,
-                start_new_session=True,
-                umask=0o027,
-            )
+            with open(job.outcome, "wb") as sink:
+                job.process = subprocess.Popen(
+                    command,
+                    cwd=pathlib.Path(__file__).resolve().parent.parent,
+                    stdin=subprocess.DEVNULL,
+                    stdout=sink,
+                    stderr=self.child_stderr,
+                    start_new_session=True,
+                    umask=0o027,
+                )
         except OSError as err:
             note("Cannot start a collection: %s." % err)
             self._fail(job)
@@ -456,7 +476,13 @@ class Worker:
         process = job.process
         if process is None:
             return
-        raw = process.stdout.read() if process.stdout is not None else b""
+        raw = b""
+        if job.outcome is not None:
+            try:
+                with open(job.outcome, "rb") as file:
+                    raw = file.read(OUTCOME_MAX)
+            except OSError:
+                raw = b""
         self._kill_group(process)
         if process.stdout is not None:
             process.stdout.close()

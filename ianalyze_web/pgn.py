@@ -5,11 +5,13 @@ import logging
 import re
 
 import chess
-import chess.engine
 import chess.pgn
 
 from .progress import log
 from .text import clean_value
+
+#: Errors of python-chess quoted in a refusal; the others are counted.
+ERRORS_SHOWN = 3
 
 #: python-chess also writes each illegal move of a PGN on standard error,
 #: in English, before the script refuses the game with the same move:
@@ -200,9 +202,14 @@ def load_game(pgn_text: str) -> chess.pgn.Game:
     if game is None:
         raise SystemExit("Unreadable or empty PGN.")
     if game.errors:
+        # The first ones are enough to find the fault: a game can carry
+        # thousands of them, one per variation.
+        shown = [clean_value(str(e)) for e in game.errors[:ERRORS_SHOWN]]
+        more = len(game.errors) - len(shown)
+        if more > 0:
+            shown.append("and %d more" % more)
         raise SystemExit(
-            "Corrupt PGN, illegal or malformed move: %s"
-            % "; ".join(clean_value(str(e)) for e in game.errors)
+            "Corrupt PGN, illegal or malformed move: %s" % "; ".join(shown)
         )
     if not list(game.mainline_moves()):
         raise SystemExit("PGN without a single move in the main line.")

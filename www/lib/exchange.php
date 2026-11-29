@@ -152,6 +152,13 @@ function iaw_same_site_only(): void
     if (is_string($site) && $site !== '' && !in_array($site, ['same-origin', 'none'], true)) {
         iaw_refuse('Request from another site refused.', 403);
     }
+    // The browser itself says the request comes from this site, in a
+    // header that a page cannot set. Origin is then not looked at: under
+    // the policy "no-referrer" of the server, a browser may send
+    // "Origin: null" with a request made by navigator.sendBeacon.
+    if ($site === 'same-origin') {
+        return;
+    }
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     if (!is_string($origin) || $origin === '') {
         return;

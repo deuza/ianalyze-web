@@ -103,7 +103,7 @@ Four entry points in `www/`, without a session, a cookie or a database. Everythi
 | File | Method | Answers |
 |---|---|---|
 | `submit.php` | POST | 202 `{"status": "queued", "id"}`; 503 `busy` with `Retry-After`; 503 `unavailable` when the worker is not running; 400 with a message |
-| `status.php` | GET `id` | the state; at `done`, the text of the prompt and `archive`, true or false, never a file name; 404 `unknown` |
+| `status.php` | GET `id` | the state, `queued` while the request still waits for the worker; at `done`, the text of the prompt and `archive`, true or false, never a file name; 404 `unknown` |
 | `download.php` | GET `id` | the archive; it erases nothing |
 | `release.php` | POST `id` | 204: the result can be erased or, while the analysis runs, the page is leaving; 404 `unknown` |
 
@@ -112,7 +112,7 @@ Four entry points in `www/`, without a session, a cookie or a database. Everythi
 **What `submit.php` checks** is the shape, not the substance:
 
 - an allow list of fields: `pgn` or `source`, `route` (`zip` or `prompt`), and the twelve answers of `ANSWER_FIELDS` in `ianalyze_web/answers.py`. An unknown field refuses the request
-- strings only: `pgn[]=x` makes PHP build an array, which is read as a missing field
+- strings only: `pgn[]=x` makes PHP build an array, which is read as a missing field for the game, and refused for an answer
 - 255 characters per answer, in valid UTF-8, and a PGN of 200 000 bytes at most. This last bound is a wide guard: the real one, `max_pgn_bytes`, is a setting that only the worker reads
 
 The game and the answers themselves are judged by the collection.
@@ -161,7 +161,7 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 
 **The collection runs in a session of its own.** To stop it, the worker sends SIGTERM, which the collection handles by stopping its engine and removing its partial files. After `stop_grace` seconds, the whole process group is killed. The group is killed after every collection anyway, against an engine that would have outlived it.
 
-**The outcome** comes back as an exit code and a JSON object on standard output: 0 done, 3 request refused, 4 failure of the server, 143 interrupted.
+**The outcome** comes back as an exit code and a JSON object on standard output, which the worker sends to a file of `work/<id>/` (a pipe would block a collection that writes more than it holds): 0 done, 3 request refused, 4 failure of the server, 143 interrupted.
 
 **The explorer.** A collection stops querying it at the first HTTP 429, without a second try, and says so in its outcome. The worker then starts the next collections with `--no-explorer` for `explorer_rest` seconds. An HTTP 401, a refused token, stops the collection: the page says that the server could not complete the analysis, and the journal says why.
 
@@ -240,7 +240,7 @@ cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
 
 **What the web server serves.** Only `www/`, through an alias: neither the `.git` folder, nor the Python package, nor the tests, nor the settings are under it. `www/lib/` is refused by the server, and locked by the code.
 
-**Headers**, set by the server configuration on everything under `/ianalyze-web/`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and the content security policy:
+**Headers**, set by the server configuration on everything under `/ianalyze-web/` (with nginx, the first three go out for the whole `server` block): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and the content security policy:
 
 ```text
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';

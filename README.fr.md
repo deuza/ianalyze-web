@@ -23,7 +23,7 @@ Le LLM explique, il ne calcule pas : les évaluations viennent de Stockfish, la 
 
 *La page ne produit aucune analyse : elle donne à l'analyste des chiffres fiables, et le prompt l'oblige à s'y tenir.*
 
-Pour une même partie, les mêmes réponses et les mêmes réglages, l'archive et les prompts sont ceux qu'écrit la ligne de commande d'IAnalyze 5.0.1.
+Pour une même partie, les mêmes réponses et les mêmes réglages, l'archive et les prompts sont ceux qu'écrit la ligne de commande d'IAnalyze 5.0.1, hormis les lignes qui nomment le programme et la source de la partie (voir [docs/TECHNICAL.fr.md](docs/TECHNICAL.fr.md)).
 
 La page, ses messages, l'archive et le prompt sont en anglais, et l'analyse est demandée en anglais.
 
@@ -67,7 +67,7 @@ Ce sont celles d'IAnalyze. Toutes sont facultatives : un champ vide garde sa val
 | Your usual time control | `15+10`, `14 days`, `10 moves in 50 days`, `5 days + 36 hours` |
 | Annotator of the final PGN | laissé vide, l'analyste se nomme lui-même |
 
-Ces quatre réponses ne dépendent pas d'une partie : elles sont gardées dans votre navigateur pour la suivante, jamais sur le serveur. Un lien les fait oublier.
+Ces quatre réponses ne dépendent pas d'une partie : elles sont gardées dans votre navigateur pour la suivante, jamais sur le serveur. Un lien les fait oublier et vide le formulaire.
 
 | About this game | |
 |---|---|
@@ -109,8 +109,8 @@ Ce que contient l'archive, et comment contrôler le PGN que rend l'analyste, est
 
 | Route | Ce qu'il faut au LLM | Dans les essais |
 |---|---|---|
-| Une archive et son prompt | ouvrir un fichier zip, exécuter du code, rendre un fichier | seul Claude a tiré plein parti de l'archive : à chaque fois, il a rendu une partie annotée qui passait tous les contrôles |
-| Un prompt court seul | une simple conversation | la solution de repli pour les autres LLM, qui s'en sortent plutôt bien |
+| An archive and its prompt | ouvrir un fichier zip, exécuter du code, rendre un fichier | seul Claude a tiré plein parti de l'archive : à chaque fois, il a rendu une partie annotée qui passait tous les contrôles |
+| A short prompt alone | une simple conversation | la solution de repli pour les autres LLM, qui s'en sortent plutôt bien |
 
 **Fiez-vous aux chiffres, vérifiez les récits.** Quel que soit le LLM, les chiffres qu'il cite viennent de Stockfish et de l'explorateur, pas de lui. Ses récits, c'est autre chose : un LLM peut poser une pièce sur la mauvaise case dans une phrase. Posez l'échiquier et rejouez ce qu'il vous raconte.
 
@@ -120,7 +120,7 @@ Rien.
 
 - La partie, les réponses et le résultat vivent en mémoire (`/run`), jamais sur un disque, et seulement le temps nécessaire.
 - La page prend le résultat dès que l'analyse est finie, et le fait effacer aussitôt par le serveur.
-- Une analyse dont la page est partie est arrêtée et effacée au bout de trois minutes.
+- Une analyse dont la page est fermée est arrêtée et effacée en quelques secondes ; une analyse dont la page ne demande plus de nouvelles, au bout de trois minutes.
 - Le journal du service ne nomme ni un coup, ni un joueur, ni une adresse.
 - Ni compte, ni cookie, ni session, ni base de données.
 

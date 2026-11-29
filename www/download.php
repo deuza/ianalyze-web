@@ -41,5 +41,10 @@ header('Content-Disposition: attachment; filename="' . $name . '"');
 header('Content-Length: ' . $size);
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD') {
+    // The headers are the whole answer: the archive is not read.
+    fclose($file);
+    exit;
+}
 fpassthru($file);
 fclose($file);

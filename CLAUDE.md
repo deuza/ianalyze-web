@@ -89,8 +89,9 @@ Tout répond en JSON sans cache, sauf le zip.
   et parce que la route "prompt seul" n'a rien à télécharger.
 - La page : trois vues, une seule visible (attribut `hidden`). Aucun
   script ni style en ligne, aucun attribut `style` ou `on...` : la CSP
-  du lot 5 sera `default-src 'none'; script-src 'self'; style-src
-  'self'; img-src 'self'; connect-src 'self'; form-action 'self'`
+  est `default-src 'none'; script-src 'self'; style-src
+  'self'; img-src 'self'; connect-src 'self'; form-action 'self';
+  base-uri 'none'; frame-ancestors 'none'`
   (`img-src` pour la seule icône), sans `style-src-attr`, que Staunton
   n'ouvre que pour chessboard.js. Un
   test navigateur joue la page sous cette politique.
@@ -303,6 +304,57 @@ Tout répond en JSON sans cache, sauf le zip.
 - `scidvspc.sourceforge.net` et `claude.ai` répondent 403 aux outils du
   bac à sable : liens donnés par l'utilisateur, non relus ici.
 
+## Audits d'avant la 0.1.0 (29 novembre 2026, lot 8)
+
+Deux relectures indépendantes, constats rejoués avant correction.
+
+Corrigé au lot 8 :
+
+- Sortie de la collecte dans `work/<id>/outcome.json` et non dans un
+  tube : un refus plus gros que le tampon (un PGN de 24 Ko, 2000
+  variantes illégales) bloquait l'enfant et tenait l'emplacement
+  jusqu'à `job_timeout`. Le message est aussi borné à la source
+  (`ERRORS_SHOWN`, `OUTCOME_MESSAGE_MAX`).
+- La demande est lue jusqu'à la borne du front (`FRONT_PGN_MAX`,
+  200 000) : un PGN entre `max_pgn_bytes` et cette borne est refusé à
+  voix haute par la collecte, plus jeté sans état.
+- `hide_paths` (`__main__.py`) : la ligne de progression ne montre plus
+  de chemin du serveur, et le journal ne reçoit plus l'identifiant.
+- Stockage interdit par le navigateur : `store`/`recall` reçoivent le
+  nom du stockage et lisent `window[nom]` dans le `try`.
+- `iaw_same_site_only` : `Sec-Fetch-Site: same-origin` suffit, sans
+  regarder `Origin` (un `sendBeacon` peut porter `Origin: null` sous
+  `no-referrer` ; non vérifié dans Firefox, absent du bac à sable).
+- Fichier PGN en UTF-16 (BOM), `status.php` en erreur (400 : retour au
+  formulaire ; autre : message et nouvel essai), confirmation de
+  fermeture dès la première seconde, HEAD sur le zip sans lecture,
+  `exchange_dir` absolu exigé.
+- Liens du pied de page dans un nouvel onglet ; note "Which one?"
+  repliée par défaut (`<details>`, sans script), demandes de
+  l'utilisateur. Le titre et le `<h1>` restent "IAnalyze", le pied de
+  page reste tel quel (décisions de l'utilisateur).
+- CHANGELOG réécrit pour la 0.1.0 : une seule section Added, groupée
+  par lecteur, comportement final seulement.
+
+Connu, non corrigé, à reprendre après la 0.1.0 :
+
+- Un `status.php` déjà parti au moment de la fermeture peut annuler la
+  marque `gone` (fenêtre d'un sondage sur trois secondes) : retour au
+  filet des 180 s.
+- Battement et départ comparent `time.time()` aux dates des fichiers :
+  un saut d'horloge de plus de 180 s abandonne une analyse.
+- Un 429 n'est rapporté au worker que si la collecte va au bout.
+- nginx pose trois en-têtes sur tout le bloc `server` (dit dans
+  TECHNICAL).
+- "Analyze another game" pendant la prise du zip ; formulaire sans
+  script refusé (champ `origin`) ; dossier nommé `request.json`.
+- Code mort retiré avec l'accord de l'utilisateur : `.btn-danger`, le
+  paramètre `keep` d'`archive_folder`, quatre imports inutilisés
+  (`pgn.py`, `catalog.py`), `MODE_BASE`. Laissé en place, parce qu'il
+  tient à la parenté avec IAnalyze : `data-answer-max`, les branches et
+  défauts jamais pris de `summary.py` et d'`explorer.py`, le chemin
+  Homebrew de macOS, les conditions de modèle sans usage.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
@@ -367,7 +419,7 @@ Tout répond en JSON sans cache, sauf le zip.
   groupe en secours. Codes de retour : 0 fait, 3 refus (message pour le
   joueur, dans le JSON de la sortie standard), 4 panne du serveur
   (message pour l'admin, sur la sortie d'erreur), 143 interrompu.
-- Navigateur fermé : sans battement pendant `heartbeat_timeout`
+- Navigateur endormi ou planté : sans battement pendant `heartbeat_timeout`
   (180 s), le worker arrête l'analyse et efface tout. Résultat gardé
   `result_ttl` (900 s), délai de garde `job_timeout` (4 h), repos de
   l'explorateur `explorer_rest` (900 s).

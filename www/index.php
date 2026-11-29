@@ -179,8 +179,10 @@ header('X-Content-Type-Options: nosniff');
                 <label><input type="radio" name="route" value="prompt">
                     A short prompt alone, for any other AI</label>
             </div>
-            <p class="hint">
-                <strong>Which one?</strong> In the trials of IAnalyze, only
+            <!-- Folded by default, opened by the browser: no script. -->
+            <details class="hint">
+                <summary>Which one?</summary>
+                In the trials of IAnalyze, only
                 <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Claude</a>
                 (Anthropic) made
                 full use of the archive: each time, it returned an
@@ -190,7 +192,7 @@ header('X-Content-Type-Options: nosniff');
                 as it is, without an attachment. Their stories are
                 sometimes fanciful, but the figures come from Stockfish,
                 not from them: trust the figures.
-            </p>
+            </details>
             <p class="hint">
                 Either way, the AI returns your game annotated move by
                 move, in PGN: a game made to teach, to be opened in
@@ -256,11 +258,11 @@ header('X-Content-Type-Options: nosniff');
 </div>
 
 <footer class="page-footer">
-    With ❤️ by <a href="https://github.com/deuza">DeuZa</a> -
+    With ❤️ by <a href="https://github.com/deuza" target="_blank" rel="noopener noreferrer">DeuZa</a> -
     Program under licence
-    <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>
+    <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0</a>
     available here :
-    <a href="https://github.com/deuza/ianalyze-web">github.com/deuza/ianalyze-web/</a>
+    <a href="https://github.com/deuza/ianalyze-web" target="_blank" rel="noopener noreferrer">github.com/deuza/ianalyze-web/</a>
 </footer>
 
 <!--
