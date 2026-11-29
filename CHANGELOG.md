@@ -82,6 +82,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A game whose result is written twice at the end, as chess-mail.com
+  exports them, was called unreadable by the page, in red, and every
+  question was asked again, although the server reads such a game and
+  so do the usual chess programs. The page now reads it too; what is
+  sent stays the text as it was given.
 - A page reloaded just as its analysis ended, before it knew, lost its
   result: its departure was taken for "the result is fetched".
 - A page closed just before its analysis ended left the result on the

@@ -14,6 +14,17 @@ class LoadGame(unittest.TestCase):
         self.assertEqual(len(list(game.mainline_moves())), 9)
         self.assertEqual(game.headers["White"], "MyUsername")
 
+    def test_result_written_twice(self) -> None:
+        # As chess-mail.com writes its games: no empty line after the
+        # tags, long notation, the result twice, mixed line endings.
+        text = (
+            '[White "A"]\r\n[Black "B"]\r\n[Result "0-1"]\r\n[ECO ""]\r\n'
+            "1.e4 e5\r\n2.Ng1f3 Nb8c6\r\n0-1\r\n\n\r0-1"
+        )
+        game = load_game(text)
+        self.assertEqual(len(list(game.mainline_moves())), 4)
+        self.assertEqual(game.headers["Result"], "0-1")
+
     def test_tricky_game(self) -> None:
         text = decode_bytes((TESTS / "test.pgn").read_bytes())[0]
         game = load_game(text)

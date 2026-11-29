@@ -26,6 +26,15 @@ const GAME = [
     '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 *', ''
 ].join('\n');
 
+/* As chess-mail.com writes its games: no empty line after the tags, long
+   notation, and the result twice. */
+const DOUBLED = [
+    '[Event "Match"]', '[Site "www.chess-mail.com"]', '[Date "2026.11.19"]',
+    '[Round "1"]', '[White "MyUsername"]', '[Black "Opponent"]',
+    '[Result "0-1"]', '[ECO ""]',
+    '1.e4 e5', '2.Ng1f3 Nb8c6', '3.Bf1c4 Bf8c5', '0-1', '', '0-1'
+].join('\r\n');
+
 const ANONYMOUS = '[White "?"]\n[Black "?"]\n[Result "*"]\n\n1. e4 e5 *\n';
 
 async function shot(page, name) {
@@ -408,6 +417,31 @@ const scenarios = {
         await page.unroute('**/status.php*');
         await page.clock.fastForward(4000);
         await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
+    },
+
+    /* A result written twice does not make the page call a game unreadable. */
+    async doubled(page) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', DOUBLED);
+        await page.locator('#pgn-message.success').waitFor();
+        assert.equal(
+            await page.textContent('#pgn-message'),
+            'MyUsername - Opponent, 0-1, 3 moves'
+        );
+        // The game names both players: their names are not asked, and
+        // the username settles the side.
+        assert.equal(await visible(page, '#field-opponent-name'), false);
+        await page.fill('#usernames', 'myusername');
+        await page.locator('#field-side').waitFor({ state: 'hidden' });
+        // What is sent is the text as it was given, and the server reads it.
+        const sent = page.waitForRequest('**/submit.php');
+        await page.click('#submit');
+        const body = new URLSearchParams((await sent).postData());
+        assert.equal(body.get('pgn').replace(/\r\n/g, '\n'), DOUBLED.replace(/\r\n/g, '\n'));
+        await untilResult(page);
+        assert.match(await page.inputValue('#prompt'), /Prompt produced by ianalyze-web/);
+        await page.waitForFunction(() => sessionStorage.getItem('ianalyze-web.job') === null);
+        await page.waitForTimeout(1500);
     },
 
     /* A PGN file is read by the browser, and lands in the area. */

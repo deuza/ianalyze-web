@@ -31,6 +31,10 @@
     var SUBMIT_SECONDS = 60;
     var POLL_SECONDS_MAX = 30;
     // Texts of the warning of the result view.
+    /* A result written twice at the end of a game, with only white
+       space between the two and after them. */
+    var REPEATED_RESULT = /(1-0|0-1|1\/2-1\/2|\*)\s+\1\s*$/;
+
     var RESULT_HELD = 'Your result is no longer on the server: it only exists in '
         + 'this page. Copy the prompt, and check that the archive is saved, '
         + 'before you close or reload it.';
@@ -282,7 +286,12 @@
         }
         try {
             game = new window.Chess();
-            game.loadPgn(text);
+            // Some sites write the result twice at the end of their
+            // games, chess-mail.com for one. The usual readers take such
+            // a file, the server too, which ignores the second result;
+            // chess.js does not. It reads a copy without it: the area,
+            // hence what is sent, keeps the text as it was given.
+            game.loadPgn(text.replace(REPEATED_RESULT, '$1\n'));
             headers = game.getHeaders();
             moves = game.history().length;
         } catch (error) {

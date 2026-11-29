@@ -684,6 +684,20 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
 - Captures non refaites : le seul changement de la page est dans la
   note repliée "Which one?".
 
+## Lot 19 (29 novembre 2026) : le résultat doublé de chess-mail.com
+
+- Signalé par l'utilisateur avec un fichier (non versé au dépôt) :
+  chess-mail.com écrit le résultat deux fois en fin de partie. Le
+  serveur le lisait déjà (`pgn.orphan_result`) ; c'est chess.js qui le
+  refusait, d'où un message rouge "This does not read as a game" et
+  toutes les questions reposées. Son fichier s'ouvre sous Nibbler et
+  Scid vs PC (son vécu).
+- `describeGame()` donne à chess.js une copie sans le second résultat
+  (`REPEATED_RESULT`) ; le champ, donc l'envoi et l'archive, garde le
+  texte donné. Scénario navigateur `doubled`, test `test_pgn`.
+- La VM était sur `main` (0.1.2) lors de sa réinstallation : 188 tests
+  et un `check-config` d'une ligne y étaient normaux.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
