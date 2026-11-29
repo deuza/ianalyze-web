@@ -369,6 +369,17 @@ Connu, non corrigé, à reprendre après la 0.1.0 :
   dans le bac à sable entre lancement et marque : 0,2 ms. La marque
   n'est plus comparée qu'au fichier de battement. Ne pas comparer une
   date de fichier à `time.time()` quand quelques millisecondes comptent.
+- 0.1.1 publiée le 29 novembre 2026 : `main` à `94a68a9`, tag signé
+  `v0.1.1`, release GitHub. Conflit attendu sur CLAUDE.md à chaque
+  fusion (supprimé sur main, modifié sur dev) : `git rm -f CLAUDE.md`.
+- Lot 11 : tests navigateur documentés dans TECHNICAL, section 10.
+  Relevés du 29 novembre 2026 : playwright.dev demande Node 22+ et
+  liste Debian 13 x86-64 et arm64 ; Trixie livre nodejs 20.19.2 et npm
+  9.2.0 (packages.debian.org). Essayé ici : Node 20.19.2 (paquet npm
+  `node`), Playwright 1.63.0, module dans le dossier parent du clone,
+  sans NODE_PATH : 10 tests OK, sur l'Ubuntu 24.04 du bac à sable.
+  Documenté pour Debian 13 (demande de l'utilisateur, qui ne compte pas
+  les jouer) ; étapes non jouées sur Debian 13 même.
 - Lot 10 : version 0.1.1, un correctif (lot 9) donc un patch au sens
   de semver. Lot 9 confirmé par l'utilisateur sur la VM : trois
   lancements de la suite, 167 tests OK à chaque fois, 10 sautés.

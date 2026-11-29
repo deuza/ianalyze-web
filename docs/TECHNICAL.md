@@ -291,6 +291,36 @@ The suite needs python-chess, hence the virtual environment. It uses neither the
 
 The tests that need a tool are skipped without it. The whole suite passes on Ubuntu 24.04 with PHP 8.3 and Chromium, and on Debian 13 with Python 3.13 and PHP 8.4, where the browser tests are skipped. The content security policy has a single source: the browser tests read it in the Apache configuration, and another test checks that the nginx one carries the same.
 
+**The browser tests** are the ten of `test_browser.py`: they drive the page in Chromium, through [Playwright](https://playwright.dev/docs/intro), in front of `php -S` and a real worker with the fake engine. They belong on a development machine, not on the server. Node.js comes from Debian:
+
+```bash
+apt install nodejs npm
+```
+
+Playwright goes in the directory that holds the clone, not in the clone: node looks for its modules in the parent directories, and nothing is added to the repository. From that directory, as root, since the second command has apt install the libraries that Chromium needs:
+
+```bash
+npm install playwright@1.63.0
+```
+
+```bash
+npx playwright install --with-deps chromium
+```
+
+Then the tests, from the clone, whose virtual environment is assumed in `venv/`:
+
+```bash
+cd ianalyze-web && venv/bin/python -m unittest tests.test_browser
+```
+
+With `IANALYZE_WEB_SCREENSHOTS`, they leave a screenshot of each view in the directory named: those of `docs/images/` come from there.
+
+```bash
+IANALYZE_WEB_SCREENSHOTS=/tmp/shots venv/bin/python -m unittest tests.test_browser
+```
+
+Playwright lists Debian 13 on x86-64 and arm64 among its systems, and its site asks for Node.js 22 or later, where Debian 13 ships 20.19; the package of version 1.63.0 still declares Node.js 20 or later. With that Node.js 20.19.2 and Playwright 1.63.0, the ten tests pass on Ubuntu 24.04, x86-64; a later Playwright may refuse it, hence the version in the command. These steps were not run on Debian 13 itself.
+
 ## 11. Taking over the project
 
 **Conventions**

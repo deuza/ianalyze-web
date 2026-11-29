@@ -291,6 +291,36 @@ La suite a besoin de python-chess, d'où l'environnement virtuel. Elle n'emploie
 
 Les tests qui demandent un outil sont sautés sans lui. Toute la suite passe sur Ubuntu 24.04 avec PHP 8.3 et Chromium, et sur Debian 13 avec Python 3.13 et PHP 8.4, où les tests du navigateur sont sautés. La politique de sécurité du contenu a une seule source : les tests du navigateur la lisent dans la configuration Apache, et un autre test vérifie que celle de nginx porte la même.
 
+**Les tests navigateur** sont les dix de `test_browser.py` : ils pilotent la page dans Chromium, par [Playwright](https://playwright.dev/docs/intro), devant `php -S` et un vrai worker muni du faux moteur. Leur place est sur une machine de développement, pas sur le serveur. Node.js vient de Debian :
+
+```bash
+apt install nodejs npm
+```
+
+Playwright va dans le dossier qui contient le clone, pas dans le clone : node cherche ses modules dans les dossiers parents, et rien ne s'ajoute au dépôt. Depuis ce dossier, en root, puisque la seconde commande fait installer par apt les bibliothèques dont Chromium a besoin :
+
+```bash
+npm install playwright@1.63.0
+```
+
+```bash
+npx playwright install --with-deps chromium
+```
+
+Puis les tests, depuis le clone, dont l'environnement virtuel est supposé dans `venv/` :
+
+```bash
+cd ianalyze-web && venv/bin/python -m unittest tests.test_browser
+```
+
+Avec `IANALYZE_WEB_SCREENSHOTS`, ils laissent une capture de chaque vue dans le dossier nommé : celles de `docs/images/` en viennent.
+
+```bash
+IANALYZE_WEB_SCREENSHOTS=/tmp/shots venv/bin/python -m unittest tests.test_browser
+```
+
+Playwright compte Debian 13 sur x86-64 et arm64 parmi ses systèmes, et son site demande Node.js 22 ou plus récent, là où Debian 13 livre le 20.19 ; le paquet de la version 1.63.0 déclare encore Node.js 20 ou plus récent. Avec ce Node.js 20.19.2 et Playwright 1.63.0, les dix tests passent sur Ubuntu 24.04, x86-64 ; un Playwright plus récent peut le refuser, d'où la version dans la commande. Ces étapes n'ont pas été jouées sur Debian 13 même.
+
 ## 11. Reprendre le projet
 
 **Conventions**
