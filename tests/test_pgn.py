@@ -1,0 +1,87 @@
+"""The PGN: what is read, and what is refused rather than analyzed wrong."""
+
+import unittest
+
+from ianalyze_web.pgn import load_game
+from ianalyze_web.text import decode_bytes
+
+from .helpers import GAME, TESTS
+
+
+class LoadGame(unittest.TestCase):
+    def test_short_game(self) -> None:
+        game = load_game(GAME.decode())
+        self.assertEqual(len(list(game.mainline_moves())), 9)
+        self.assertEqual(game.headers["White"], "MyUsername")
+
+    def test_tricky_game(self) -> None:
+        text = decode_bytes((TESTS / "test.pgn").read_bytes())[0]
+        game = load_game(text)
+        self.assertEqual(game.headers["Black"], "Müller, Noël")
+
+    def test_refused_games(self) -> None:
+        files = sorted((TESTS / "refused").glob("*.pgn"))
+        self.assertEqual(len(files), 7)
+        for file in files:
+            with self.subTest(file=file.name):
+                text = decode_bytes(file.read_bytes())[0]
+                with self.assertRaises(SystemExit) as stop:
+                    load_game(text)
+                self.assertIsInstance(stop.exception.code, str)
+
+    def test_french_notation_names_the_word(self) -> None:
+        text = (TESTS / "refused" / "french-notation.pgn").read_text(
+            encoding="utf-8"
+        )
+        with self.assertRaises(SystemExit) as stop:
+            load_game(text)
+        self.assertIn("Cf3", str(stop.exception.code))
+
+    def test_illegal_move(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            load_game("1. e4 e5 2. Ke3 *\n")
+        self.assertIn("Ke3", str(stop.exception.code))
+
+    def test_dots_alone_between_the_moves(self) -> None:
+        # What some programs write between the move of White and that of
+        # Black: python-chess skips these dots, and so does the check.
+        for text in (
+            "1.e4 . c6   2.d4 . d5   3.Nb1c3 . e6   4.Ng1f3 . Nb8d7 1-0",
+            "1. e4 ... c6 2. d4 ... d5 *",
+        ):
+            with self.subTest(text=text):
+                game = load_game(text)
+                moves = [move.uci() for move in game.mainline_moves()]
+                self.assertEqual(moves[:4], ["e2e4", "c7c6", "d2d4", "d7d5"])
+        # A dot does not make a word a move.
+        with self.assertRaises(SystemExit) as stop:
+            load_game("1. e4 . hello *")
+        self.assertIn("hello", str(stop.exception.code))
+
+    def test_empty(self) -> None:
+        for text in ("", "\n\n", "hello"):
+            with self.subTest(text=text), self.assertRaises(SystemExit):
+                load_game(text)
+
+
+class DecodeBytes(unittest.TestCase):
+    def test_utf8(self) -> None:
+        self.assertEqual(decode_bytes("Noël".encode())[:2], ("Noël", "utf-8"))
+
+    def test_bom_and_crlf(self) -> None:
+        text, encoding, remarks = decode_bytes(b"\xef\xbb\xbfa\r\nb\rc")
+        self.assertEqual(text, "a\nb\nc")
+        self.assertTrue(remarks)
+        self.assertTrue(encoding.startswith("utf-8"))
+
+    def test_cp1252(self) -> None:
+        text, encoding, _remarks = decode_bytes("Noël".encode("cp1252"))
+        self.assertEqual((text, encoding), ("Noël", "cp1252"))
+
+    def test_utf16(self) -> None:
+        text, _encoding, _remarks = decode_bytes("1. e4 e5".encode("utf-16"))
+        self.assertEqual(text, "1. e4 e5")
+
+
+if __name__ == "__main__":
+    unittest.main()

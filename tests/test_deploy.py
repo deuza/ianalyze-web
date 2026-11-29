@@ -1,0 +1,265 @@
+"""What puts the application into service: the files of deploy/."""
+
+import dataclasses
+import pathlib
+import re
+import tempfile
+import unittest
+
+from ianalyze_web.config import Config, check_config, read_config
+
+from .helpers import TESTS
+
+DEPLOY = TESTS.parent / "deploy"
+APACHE = (DEPLOY / "apache2" / "ianalyze-web.conf").read_text(encoding="utf-8")
+UNIT = (DEPLOY / "systemd" / "ianalyze-web.service").read_text(
+    encoding="utf-8"
+)
+NGINX = (DEPLOY / "nginx" / "ianalyze-web.conf").read_text(encoding="utf-8")
+INSTALL = (DEPLOY / "INSTALL.md").read_text(encoding="utf-8")
+SETTINGS = DEPLOY / "ianalyze-web.ini"
+
+
+class SettingsFile(unittest.TestCase):
+    def test_it_reads_as_the_defaults(self) -> None:
+        self.assertEqual(read_config(str(SETTINGS)), check_config(Config()))
+
+    def test_it_names_every_setting_at_its_default(self) -> None:
+        text = SETTINGS.read_text(encoding="utf-8")
+        written = dict(re.findall(r"^;(\w+) = (.*)$", text, re.MULTILINE))
+        defaults = check_config(Config())
+        self.assertEqual(
+            sorted(written), sorted(f.name for f in dataclasses.fields(Config))
+        )
+        for name, value in written.items():
+            if name in ("stockfish", "threads"):
+                # Both depend on the machine.
+                continue
+            default = getattr(defaults, name)
+            if isinstance(default, bool):
+                default = "yes" if default else "no"
+            self.assertEqual(value, str(default), name)
+
+    def test_every_setting_can_be_switched_on(self) -> None:
+        # The same file with each line uncommented is still accepted.
+        text = SETTINGS.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as folder:
+            file = pathlib.Path(folder) / "on.ini"
+            file.write_text(
+                re.sub(r"^;", "", text, flags=re.MULTILINE), encoding="utf-8"
+            )
+            config = read_config(str(file))
+        self.assertEqual(config.depth, 18)
+        self.assertEqual(config.exchange_dir, "/run/ianalyze-web")
+
+
+class Unit(unittest.TestCase):
+    def setting(self, name: str) -> str:
+        found = re.findall(r"^%s=(.*)$" % name, UNIT, re.MULTILINE)
+        self.assertEqual(len(found), 1, name)
+        return found[0]
+
+    def test_dedicated_user(self) -> None:
+        self.assertEqual(self.setting("User"), "ianalyze-web")
+        self.assertEqual(self.setting("Group"), "ianalyze-web")
+
+    def test_exchange_directory_is_the_default_one(self) -> None:
+        self.assertEqual(
+            "/run/" + self.setting("RuntimeDirectory"), Config().exchange_dir
+        )
+        self.assertEqual(self.setting("RuntimeDirectoryMode"), "0750")
+        self.assertEqual(self.setting("UMask"), "0027")
+
+    def test_command(self) -> None:
+        self.assertEqual(
+            self.setting("ExecStart"),
+            "/opt/ianalyze-web/venv/bin/python -m ianalyze_web worker "
+            "--config /etc/ianalyze-web/ianalyze-web.ini",
+        )
+        self.assertEqual(
+            self.setting("WorkingDirectory"), "/opt/ianalyze-web/app"
+        )
+
+    def test_engine_goes_with_the_service(self) -> None:
+        self.assertEqual(self.setting("KillMode"), "control-group")
+        # The worker gets more time to stop than it gives its collection.
+        self.assertGreater(
+            int(self.setting("TimeoutStopSec")), Config().stop_grace
+        )
+
+    def test_setgid_bit_stays_allowed(self) -> None:
+        # The worker sets it on incoming/: see worker.py.
+        self.assertNotRegex(UNIT, r"(?m)^RestrictSUIDSGID=")
+
+    def test_priority(self) -> None:
+        self.assertEqual(self.setting("Nice"), "-5")
+
+
+class Apache(unittest.TestCase):
+    def test_only_www_is_served(self) -> None:
+        self.assertIn(
+            "Alias /ianalyze-web /opt/ianalyze-web/app/www\n", APACHE
+        )
+        self.assertEqual(
+            re.findall(r"<Directory ([^>]+)>", APACHE),
+            ["/opt/ianalyze-web/app/www", "/opt/ianalyze-web/app/www/lib"],
+        )
+        self.assertRegex(
+            APACHE,
+            r"<Directory /opt/ianalyze-web/app/www/lib>\s+Require all denied",
+        )
+        self.assertTrue((TESTS.parent / "www" / "lib").is_dir())
+
+    def test_policy_allows_nothing_inline(self) -> None:
+        policies = re.findall(
+            r'Header always set Content-Security-Policy "([^"]+)"', APACHE
+        )
+        self.assertEqual(len(policies), 1)
+        policy = dict(
+            part.strip().split(" ", 1) for part in policies[0].split(";")
+        )
+        self.assertEqual(policy["default-src"], "'none'")
+        self.assertEqual(policy["script-src"], "'self'")
+        self.assertEqual(policy["style-src"], "'self'")
+        # The icon of the page, and no other image.
+        self.assertEqual(policy["img-src"], "'self'")
+        self.assertEqual(policy["connect-src"], "'self'")
+        self.assertEqual(policy["frame-ancestors"], "'none'")
+        self.assertNotIn("unsafe", policies[0])
+
+    def test_no_listing_no_htaccess(self) -> None:
+        self.assertIn("Options -Indexes", APACHE)
+        self.assertIn("AllowOverride None", APACHE)
+
+
+class Nginx(unittest.TestCase):
+    def test_same_policy_as_apache(self) -> None:
+        apache = re.findall(
+            r'Header always set Content-Security-Policy "([^"]+)"', APACHE
+        )
+        nginx = re.findall(r'~\^/ianalyze-web\(/\|\$\) "([^"]+)";', NGINX)
+        self.assertEqual(len(nginx), 1)
+        self.assertEqual(nginx, apache)
+
+    def test_same_headers_as_apache(self) -> None:
+        for name, value in (
+            ("X-Content-Type-Options", "nosniff"),
+            ("X-Frame-Options", "DENY"),
+            ("Referrer-Policy", "no-referrer"),
+        ):
+            self.assertIn('Header always set %s "%s"' % (name, value), APACHE)
+            self.assertIn('add_header %s "%s" always;' % (name, value), NGINX)
+
+    def test_only_www_is_served(self) -> None:
+        self.assertIn("alias /opt/ianalyze-web/app/www/;", NGINX)
+        self.assertRegex(
+            NGINX, r"location \^~ /ianalyze-web/lib/ \{\s+deny all;"
+        )
+        # Every path of the repository named there is under www/.
+        for path in re.findall(r"/opt/ianalyze-web/app/(\S*?)[;$/ ]", NGINX):
+            self.assertEqual(path.split("/")[0], "www", path)
+
+
+class Documents(unittest.TestCase):
+    """The documents only point at what exists."""
+
+    FILES = (
+        "README.md",
+        "README.fr.md",
+        "docs/TECHNICAL.md",
+        "docs/TECHNICAL.fr.md",
+        "deploy/INSTALL.md",
+        "deploy/INSTALL.fr.md",
+    )
+
+    def test_relative_links_lead_somewhere(self) -> None:
+        root = TESTS.parent
+        for name in self.FILES:
+            text = (root / name).read_text(encoding="utf-8")
+            for target in re.findall(r"\]\(([^)#][^)]*)\)", text):
+                if target.startswith(("http://", "https://")):
+                    continue
+                with self.subTest(document=name, target=target):
+                    path = (root / name).parent / target.split("#")[0]
+                    self.assertTrue(path.exists(), path)
+
+    def test_anchors_of_the_contents_exist(self) -> None:
+        root = TESTS.parent
+        for name in self.FILES:
+            text = (root / name).read_text(encoding="utf-8")
+            anchors = set()
+            for title in re.findall(r"^#+ (.+)$", text, re.MULTILINE):
+                # The rule of GitHub: letters, accented ones included,
+                # digits, spaces and hyphens are kept.
+                slug = re.sub(r"[^\w -]", "", title.lower())
+                anchors.add(slug.replace(" ", "-"))
+            for anchor in re.findall(r"\]\(#([^)]+)\)", text):
+                with self.subTest(document=name, anchor=anchor):
+                    self.assertIn(anchor, anchors)
+
+    def test_readme_shows_the_three_views(self) -> None:
+        for name in ("README.md", "README.fr.md"):
+            text = (TESTS.parent / name).read_text(encoding="utf-8")
+            self.assertEqual(
+                re.findall(r"!\[[^\]]*\]\((docs/images/[^)]+)\)", text),
+                [
+                    "docs/images/form.png",
+                    "docs/images/wait.png",
+                    "docs/images/result.png",
+                ],
+                name,
+            )
+
+    def test_french_versions_follow_the_same_plan(self) -> None:
+        # Same number of titles at each level, same commands.
+        root = TESTS.parent
+        for name in self.FILES:
+            if name.endswith(".fr.md"):
+                continue
+            english = (root / name).read_text(encoding="utf-8")
+            french = (root / name.replace(".md", ".fr.md")).read_text(
+                encoding="utf-8"
+            )
+            with self.subTest(document=name):
+                self.assertEqual(
+                    [
+                        len(m)
+                        for m in re.findall(r"^(#+) ", french, re.MULTILINE)
+                    ],
+                    [
+                        len(m)
+                        for m in re.findall(r"^(#+) ", english, re.MULTILINE)
+                    ],
+                )
+                self.assertEqual(
+                    re.findall(r"```bash\n(.*?)```", french, re.DOTALL),
+                    re.findall(r"```bash\n(.*?)```", english, re.DOTALL),
+                )
+                self.assertIn("English version", french)
+                self.assertIn("Version française", english)
+
+    def test_install_covers_both_web_servers(self) -> None:
+        self.assertIn("a2enconf ianalyze-web", INSTALL)
+        self.assertIn("nginx -t && systemctl reload nginx", INSTALL)
+
+
+class Install(unittest.TestCase):
+    def test_steps_name_the_files_and_paths_of_the_repository(self) -> None:
+        for path in re.findall(r"/opt/ianalyze-web/app/(deploy/\S+)", INSTALL):
+            self.assertTrue((TESTS.parent / path).exists(), path)
+        for needed in (
+            "adduser --system --group --no-create-home ianalyze-web",
+            "usermod -aG ianalyze-web www-data",
+            "a2enconf ianalyze-web",
+            "systemctl enable --now ianalyze-web",
+            "/etc/ianalyze-web/lichess_token",
+        ):
+            self.assertIn(needed, INSTALL)
+        self.assertEqual(
+            Config().token_file, "/etc/ianalyze-web/lichess_token"
+        )
+        self.assertEqual(Config().catalog, "/var/lib/ianalyze-web")
+
+
+if __name__ == "__main__":
+    unittest.main()

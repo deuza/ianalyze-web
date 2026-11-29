@@ -1,0 +1,4 @@
+# These files are includes, never entry points.
+# Apache 2.4 syntax; only read if AllowOverride includes AuthConfig.
+# Extra safety net: the main lock is enforced by PHP.
+Require all denied

@@ -1,0 +1,93 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-29
+
+First published version: [IAnalyze](https://github.com/deuza/IAnalyze)
+5.0.1 behind a web page.
+
+### Added
+
+For the player:
+
+- A page with the questions of IAnalyze. The game is pasted in PGN,
+  opened from a PGN file that the browser reads itself, or given as a
+  Lichess address or identifier; `https://lichess.org/game/<identifier>`
+  and the addresses that end with `/white` or `/black` are read, the
+  latter giving the side of the player.
+- Two results to choose from: an archive and its prompt, or a short
+  prompt alone. The page says which one suits which AI, on what the
+  trials of IAnalyze showed, in a note folded by default.
+- The pasted game is read in the browser by chess.js 1.4.0, which sums
+  it up and tells which questions it leaves open: the side, the names
+  and the time control are only asked when the game does not give them.
+  The server keeps the last word on the game.
+- A wait with a progress bar and an estimate of the time left. The
+  analysis goes on while the tab is in the background, and is taken back
+  after a reload.
+- The prompt shown in the page, with a button to copy it; the archive
+  handed to the browser as a download, with a link to save it again.
+- Usernames, rating, usual time control and annotator kept in the
+  browser for the next game, never on the server, with a link that
+  forgets them and clears the form.
+- An icon for the page.
+
+For the privacy of the player:
+
+- Nothing waits on the server once an analysis is done: the page takes
+  the prompt and the archive, then has the server erase them. The page
+  warns before it is closed or reloaded with a result that only exists
+  there.
+- A page that is closed during the wait tells the server: its analysis
+  is stopped and erased `leave_grace` seconds later, 15 by default. An
+  analysis whose page gives no news is stopped and erased after
+  `heartbeat_timeout` seconds, a result that is not fetched after
+  `result_ttl` seconds.
+- No session, no cookie, no database. Nothing of a game goes to the
+  journal of the service: no move, no name, no identifier, no address.
+
+For the administrator:
+
+- The `ianalyze_web` package: the collection of IAnalyze 5.0.1, cut into
+  modules and freed from the terminal. For a same game, the same answers
+  and the same settings, it writes the archive and the prompts of the
+  command line of IAnalyze, apart from the lines that name the program
+  and the source of the game.
+- The worker, `python3 -m ianalyze_web worker`: one analysis at a time,
+  no queue, each collection in a process and a session of its own,
+  stopped by SIGTERM, then by the kill of its process group. A lock held
+  by the process keeps a second worker from starting.
+- The web front, in `www/`, the only folder to be served: four entry
+  points in PHP without any extension. `submit.php` drops a request,
+  `status.php` gives the state, `download.php` serves the archive,
+  `release.php` tells that the result is fetched or that the page is
+  leaving. Requests sent by the page of another site are refused.
+- An exchange directory between the two, `/run/ianalyze-web` by default,
+  where the front writes in one folder only.
+- Server settings in an INI file, every one checked: depth, threads,
+  hash, MultiPV, explorer, timers, and two limits refused before
+  anything is written, the size of the PGN (`max_pgn_bytes`) and the
+  length of the game (`max_game_plies`).
+- The Lichess explorer stops at the first HTTP 429, without a second
+  try, and is left alone for `explorer_rest` seconds.
+- A command line, `python3 -m ianalyze_web`: `worker`, `collect`,
+  `install-catalog` and `check-config`.
+- What it takes to put the application into service, in `deploy/`: an
+  Apache and an nginx configuration with the same hardening headers and
+  the same content security policy, without `unsafe-inline`; the systemd
+  unit of the worker, with a dedicated user and its hardening; the
+  settings file with every default; `INSTALL.md`, the steps one by one.
+- The documentation, in English and in French: `README.md`, with
+  screenshots of the three views, `docs/TECHNICAL.md` and
+  `deploy/INSTALL.md`.
+- A test suite, `python3 -m unittest`, with a fake UCI engine, a fake
+  explorer, the front under `php -S` and the page in a browser.
+
+[unreleased]: https://github.com/deuza/ianalyze-web/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/deuza/ianalyze-web/releases/tag/v0.1.0

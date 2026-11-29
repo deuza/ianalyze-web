@@ -1,0 +1,211 @@
+# Installing ianalyze-web
+
+Version française : [INSTALL.fr.md](INSTALL.fr.md)
+
+For a Debian 13 (Trixie) server that already runs Apache, or nginx, with
+php-fpm.
+Everything is done as root. This is the installation only: how it works
+is in [docs/TECHNICAL.md](../docs/TECHNICAL.md).
+
+Where things live:
+
+| What | Where |
+|---|---|
+| the repository | `/opt/ianalyze-web/app` |
+| the Python virtual environment | `/opt/ianalyze-web/venv` |
+| the settings and the Lichess token | `/etc/ianalyze-web/` |
+| the catalog of openings | `/var/lib/ianalyze-web/` |
+| the exchange directory | `/run/ianalyze-web/`, made by systemd |
+
+The web server only serves `/opt/ianalyze-web/app/www`, under
+`/ianalyze-web`.
+
+## 1. Packages
+
+```bash
+apt install git python3-venv stockfish
+```
+
+python-chess is not packaged by Debian: it goes into a virtual
+environment of its own, in step 3.
+
+## 2. The user of the worker
+
+A system user without a home and without a shell. It alone runs
+Stockfish and reads the token.
+
+```bash
+adduser --system --group --no-create-home ianalyze-web
+```
+
+## 3. The repository and its virtual environment
+
+```bash
+git clone https://github.com/deuza/ianalyze-web /opt/ianalyze-web/app
+```
+
+```bash
+python3 -m venv /opt/ianalyze-web/venv
+```
+
+```bash
+/opt/ianalyze-web/venv/bin/pip install chess
+```
+
+## 4. Settings and token
+
+```bash
+install -d -o root -g ianalyze-web -m 750 /etc/ianalyze-web
+```
+
+```bash
+install -o root -g ianalyze-web -m 640 /opt/ianalyze-web/app/deploy/ianalyze-web.ini /etc/ianalyze-web/
+```
+
+Every setting of that file is commented out, at its default: edit what
+the machine calls for, the depth and the threads first.
+
+The token file belongs to the worker, and holds the token alone, without
+`LICHESS_TOKEN=` and without quotes. Create a token for this application
+only, on <https://lichess.org/account/oauth/token>, once logged in to
+Lichess.
+
+```bash
+install -o ianalyze-web -g ianalyze-web -m 600 /dev/null /etc/ianalyze-web/lichess_token
+```
+
+```bash
+vi /etc/ianalyze-web/lichess_token
+```
+
+```bash
+cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
+```
+
+## 5. The catalog of openings
+
+It downloads five files from the repository of Lichess on GitHub and
+writes `/var/lib/ianalyze-web/catalog.tsv`. Run it again to update the
+catalog.
+
+```bash
+cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
+```
+
+## 6. The web server joins the group of the worker
+
+This is its only gain: it lets PHP enter the exchange directory, where
+it writes in `incoming/` and reads `jobs/`.
+
+```bash
+usermod -aG ianalyze-web www-data
+```
+
+```bash
+systemctl restart php8.4-fpm
+```
+
+## 7. The worker
+
+```bash
+cp /opt/ianalyze-web/app/deploy/systemd/ianalyze-web.service /etc/systemd/system/
+```
+
+```bash
+systemctl daemon-reload
+```
+
+```bash
+systemctl enable --now ianalyze-web
+```
+
+```bash
+systemctl status ianalyze-web
+```
+
+The journal says "Worker started on /run/ianalyze-web." It never names a
+move, a player, an identifier or an address.
+
+## 8. Apache
+
+```bash
+cp /opt/ianalyze-web/app/deploy/apache2/ianalyze-web.conf /etc/apache2/conf-available/
+```
+
+```bash
+a2enmod headers
+```
+
+```bash
+a2enconf ianalyze-web
+```
+
+```bash
+apache2ctl configtest && systemctl reload apache2
+```
+
+### With nginx instead
+
+[nginx/ianalyze-web.conf](nginx/ianalyze-web.conf) is a whole server
+block, to be adapted: on a server that already has its own, move the
+`map` into the `http` block, and the `add_header` lines and the three
+locations into the existing `server` block. The user that joins the
+group in step 6 is the one of the php-fpm pool, `www-data` on Debian,
+not the one of nginx if they differ: only PHP enters the exchange
+directory.
+
+```bash
+cp /opt/ianalyze-web/app/deploy/nginx/ianalyze-web.conf /etc/nginx/sites-available/
+```
+
+```bash
+ln -s /etc/nginx/sites-available/ianalyze-web.conf /etc/nginx/sites-enabled/
+```
+
+```bash
+nginx -t && systemctl reload nginx
+```
+
+## 9. Checks
+
+The page answers 200 with its content security policy, the PHP includes
+answer 403, and a deposit without a game is refused with a reason.
+Replace `example.org` with the name of your server:
+
+```bash
+curl -sI https://example.org/ianalyze-web/ | grep -i -E '^HTTP|content-security'
+```
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze-web/lib/exchange.php
+```
+
+```bash
+curl -s -X POST https://example.org/ianalyze-web/submit.php
+```
+
+Then open the page in a browser and send a short game.
+
+## Updating
+
+```bash
+cd /opt/ianalyze-web/app && git pull && systemctl restart ianalyze-web
+```
+
+Restarting the worker stops the analysis under way and erases
+everything it holds. After a change of
+`deploy/apache2/ianalyze-web.conf`, copy it again and reload Apache, as
+in step 8.
+
+## Optional: the test suite on the server
+
+With `php` on the command line, the suite also runs the web front in
+front of a real worker, with a fake engine:
+
+```bash
+apt install php8.4-cli
+```
+
+```bash
+cd /opt/ianalyze-web/app && ../venv/bin/python -m unittest
+```

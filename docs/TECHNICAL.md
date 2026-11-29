@@ -1,0 +1,325 @@
+# IAnalyze-web: technical documentation
+
+Version française : [TECHNICAL.fr.md](TECHNICAL.fr.md)
+
+The [README](../README.md) is enough to use the page and to know what an installation takes. [deploy/INSTALL.md](../deploy/INSTALL.md) gives the installation, one command at a time.
+
+This document goes further. It is meant for whoever wants to understand how the page, the web front and the worker fit together, to harden or move an installation, or to take over the code.
+
+## Contents
+
+- [1. The parts](#1-the-parts)
+- [2. An analysis, step by step](#2-an-analysis-step-by-step)
+- [3. The exchange directory](#3-the-exchange-directory)
+- [4. The web front](#4-the-web-front)
+- [5. The page](#5-the-page)
+- [6. The worker](#6-the-worker)
+- [7. The collection](#7-the-collection)
+- [8. Settings](#8-settings)
+- [9. Hardening](#9-hardening)
+- [10. Tests](#10-tests)
+- [11. Taking over the project](#11-taking-over-the-project)
+
+## 1. The parts
+
+```text
+browser                 web server + php-fpm           worker (systemd)
+-------                 --------------------           ----------------
+index.php, app.js  -->  submit.php   --writes-->  /run/ianalyze-web/incoming/
+                        status.php   <--reads---  /run/ianalyze-web/jobs/<id>/
+                        download.php                     |
+                        release.php                      v
+                                                  python3 -m ianalyze_web collect
+                                                  (one process per game: Stockfish,
+                                                   Lichess explorer, archive, prompt)
+```
+
+| Part | Where | Runs as | Role |
+|---|---|---|---|
+| the page | `www/index.php`, `app.js`, `style.css` | the browser | the form, the wait, the result |
+| the web front | `www/*.php`, `www/lib/` | the user of php-fpm | drops the request, reads the state and the result |
+| the worker | `ianalyze_web/worker.py` | `ianalyze-web` | takes the request, runs the collection, watches over it, erases |
+| the collection | `ianalyze_web/collect.py` and the modules it calls | `ianalyze-web` | what IAnalyze does for one game |
+
+The web front never runs the engine and never reads the Lichess token. The worker never listens on the network. The two only meet in the exchange directory.
+
+## 2. An analysis, step by step
+
+1. The page sends the form to `submit.php`, which checks its shape, draws an identifier and drops the request in the single slot of the exchange directory. A slot already taken answers "busy".
+2. The worker takes the request at its next round, a quarter of a second later at most, and starts the collection in a process of its own.
+3. The page asks `status.php` for the state every three seconds. Each question is also a heartbeat: the worker stops and erases an analysis that gives none for `heartbeat_timeout` seconds. A page that is closed says so on its way out (`release.php`, sent by `navigator.sendBeacon`): its analysis is stopped `leave_grace` seconds later, without waiting for the heartbeats to run out.
+4. The collection writes its progress, then its outcome. The worker frees the slot.
+5. The page reads the prompt in the answer of `status.php`, takes the archive from `download.php` and keeps it in memory, then calls `release.php`: the worker erases everything at its next round.
+6. The browser saves the archive. The result now only exists in the page.
+
+A request refused by the collection, a game that is not one for example, follows the same path: its message comes back through the state, the page shows it and has the server forget it.
+
+## 3. The exchange directory
+
+`/run/ianalyze-web` by default, the setting `exchange_dir`. It lives in memory, is created when the service starts and removed when it stops.
+
+| Path | Written by | Role |
+|---|---|---|
+| `worker.lock` | worker | lock held as long as the worker lives |
+| `incoming/request.json` | front | the single slot: the request being served |
+| `incoming/beat.<id>` | front | heartbeat, touched each time the page asks for the state |
+| `incoming/done.<id>` | front | the page has fetched the result |
+| `incoming/gone.<id>` | front | the page is leaving during the analysis |
+| `jobs/<id>/state.json` | worker, collection | progress, then outcome |
+| `jobs/<id>/*.zip`, `*.prompt.txt` | collection | the result |
+| `work/<id>/` | worker | input of the collection, for the worker alone |
+
+**The slot.** The front writes the whole request under a temporary name, then links it to `request.json`: the link fails if the slot is taken. The worker therefore never reads a request half written, and two deposits at the same instant cannot both win. The worker leaves `request.json` in place until the collection ends: this is what makes the machine serve one game at a time, without a queue.
+
+**The request** is a JSON object: `id`, `ip`, `pgn_base64` or `source`, `prompt_only`, `answers`. The identifier is 32 hexadecimal digits drawn by the front with `random_bytes(16)`: it is the only key to the state and to the result. The PGN travels in base64, because it may not be UTF-8, which JSON cannot carry. The worker checks everything again: allow list of the keys, form of the identifier, size, and a regular file opened without following a symbolic link.
+
+**The state** is a JSON object, whose `status` is one of:
+
+| `status` | Other keys | |
+|---|---|---|
+| `running` | `phase`, `done`, `total`, `message` | `phase` is `starting`, `explorer` or `stockfish` |
+| `done` | `archive`, `prompt` | file names; `archive` is null on the prompt-only route |
+| `refused` | `message` | the request of the player; the message is meant for them |
+| `failed` | | the server; the reason is in the journal of the service |
+
+No folder `jobs/<id>` means no such analysis: wrong identifier, analysis abandoned, result expired or fetched.
+
+**Rights.** The directory belongs to the user and the group `ianalyze-web`. The user of php-fpm joins that group: this is its only gain.
+
+| Path | Mode | The front can |
+|---|---|---|
+| `/run/ianalyze-web/` | 0750 | enter |
+| `incoming/` | 2770 | write: the only place |
+| `jobs/`, `jobs/<id>/` | 0750 | read |
+| `work/` | 0700 | nothing |
+| `worker.lock` | 0600 | nothing |
+
+The setgid bit of `incoming/` gives the group `ianalyze-web` to the files that the front creates there, in mode 0640: the worker reads them through its group.
+
+## 4. The web front
+
+Four entry points in `www/`, without a session, a cookie or a database. Everything answers in JSON, without caching, except the archive.
+
+| File | Method | Answers |
+|---|---|---|
+| `submit.php` | POST | 202 `{"status": "queued", "id"}`; 503 `busy` with `Retry-After`; 503 `unavailable` when the worker is not running; 400 with a message |
+| `status.php` | GET `id` | the state, `queued` while the request still waits for the worker; at `done`, the text of the prompt and `archive`, true or false, never a file name; 404 `unknown` |
+| `download.php` | GET `id` | the archive; it erases nothing |
+| `release.php` | POST `id` | 204: the result can be erased or, while the analysis runs, the page is leaving; 404 `unknown` |
+
+`index.php` is the page. The entry points read by GET also answer HEAD.
+
+**What `submit.php` checks** is the shape, not the substance:
+
+- an allow list of fields: `pgn` or `source`, `route` (`zip` or `prompt`), and the twelve answers of `ANSWER_FIELDS` in `ianalyze_web/answers.py`. An unknown field refuses the request
+- strings only: `pgn[]=x` makes PHP build an array, which is read as a missing field for the game, and refused for an answer
+- 255 characters per answer, in valid UTF-8, and a PGN of 200 000 bytes at most. This last bound is a wide guard: the real one, `max_pgn_bytes`, is a setting that only the worker reads
+
+The game and the answers themselves are judged by the collection.
+
+**Requests from another site** are refused, on their `Origin` and `Sec-Fetch-Site` headers: a form elsewhere must not start an analysis here in the name of a visitor. A client that sends neither, curl for example, is served.
+
+**Files.** A path is only ever built from a checked identifier, and the two file names that the state gives are checked against the form that a collection writes before anything is read. The files of `lib/` stop at once unless an entry point has defined `IAW_ENTRY`: this lock does not depend on the web server.
+
+The front needs nothing beyond the core of PHP: neither mbstring nor any other extension.
+
+## 5. The page
+
+Three views, the form, the wait and the result, one visible at a time. No framework and no dependency, except chess.js.
+
+**No inline script, no inline style.** A view is shown or hidden with the `hidden` attribute, and the values coming from PHP travel in `data-*` attributes. The page therefore fits a content security policy without `unsafe-inline` (section 9).
+
+**chess.js** reads the pasted game, gives a summary of it, and tells which questions it leaves open: the side, the names and the time control are only asked when the game does not give them. It is a comfort and nothing more. It refuses games that the collection reads, a game with comments from another site for example, and accepts some that the collection refuses, a game that starts from a position: the page lets a game it could not read be sent, and the collection decides.
+
+**What the browser keeps.** `localStorage` holds the four answers that do not depend on a game, under `ianalyze-web.settings`. `sessionStorage` holds the identifier of the analysis under way, under `ianalyze-web.job`: a reload of the page takes it back. Neither is required.
+
+**Background tabs.** Browsers slow down the timers of a hidden tab, down to one wake-up per minute in Chrome after five minutes. The default `heartbeat_timeout`, 180 seconds, leaves room for that: a tab left in the background keeps its analysis, and the page says so. Only a tab that is closed, or that the browser puts to sleep altogether, loses it.
+
+**Opening a file.** The file button is not an upload: it has no `name` attribute, and the browser reads the file itself (UTF-8 when its bytes allow it, Windows-1252 otherwise, a byte order mark removed) and puts its text in the area of the game. The server receives the same `pgn` field as for a pasted game, under the same bounds and the same checks: nothing new reaches it. A file larger than the bound of the front is refused in the page.
+
+**Closed tabs.** On `pagehide`, a page that waits for an analysis posts its identifier to `release.php`, which leaves the mark `gone.<id>`. A reload goes through the same event: the page comes back and asks for news within a second, and a heartbeat newer than the mark cancels it. Without one after `leave_grace` seconds, the analysis is stopped and erased. The heartbeats remain the safety net for what sends no signal: a browser that crashes, a network that drops, a machine that goes to sleep.
+
+**The icon** is `favicon.svg`, an emoji drawn by the font of the visitor: the only image of the page, and the reason for `img-src 'self'` in the policy.
+
+**The archive** is fetched into the memory of the page, then handed to the browser by a click made by the script. The link stays, to save it again. Whether the browser asks where to save the file depends on its settings.
+
+## 6. The worker
+
+`python3 -m ianalyze_web worker` serves the exchange directory until SIGTERM. One round, every quarter of a second:
+
+1. watch the collection under way: has it ended, is the page still there, has it lasted too long
+2. if none is under way, take the request in the slot
+3. erase the results fetched, and those nobody came for
+
+| Timer | Setting | Default | When it runs out |
+|---|---|---|---|
+| no news of the page | `heartbeat_timeout` | 180 s | the collection is stopped, everything is erased |
+| the page left and did not come back | `leave_grace` | 15 s | the collection is stopped, everything is erased |
+| longest analysis | `job_timeout` | 4 h | likewise: a safeguard against an engine that hangs |
+| result not fetched | `result_ttl` | 900 s | the result is erased |
+| explorer left alone | `explorer_rest` | 900 s | the next collections query the explorer again |
+
+**The collection runs in a session of its own.** To stop it, the worker sends SIGTERM, which the collection handles by stopping its engine and removing its partial files. After `stop_grace` seconds, the whole process group is killed. The group is killed after every collection anyway, against an engine that would have outlived it.
+
+**The outcome** comes back as an exit code and a JSON object on standard output, which the worker sends to a file of `work/<id>/` (a pipe would block a collection that writes more than it holds): 0 done, 3 request refused, 4 failure of the server, 143 interrupted.
+
+**The explorer.** A collection stops querying it at the first HTTP 429, without a second try, and says so in its outcome. The worker then starts the next collections with `--no-explorer` for `explorer_rest` seconds. An HTTP 401, a refused token, stops the collection: the page says that the server could not complete the analysis, and the journal says why.
+
+**The lock** is held by the process, not by a file: a second worker on the same directory refuses to start, and no stale lock ever has to be removed by hand.
+
+**When it starts and when it stops**, the worker empties the exchange directory.
+
+**The journal.** The worker and its collections never write a move, a name, an identifier or an address on standard error, which systemd sends to the journal. The log of a collection names the moves and the players: it goes to the state file, for the page of that player alone.
+
+## 7. The collection
+
+`ianalyze_web/` is `ianalyze.py`, version 5.0.1 of IAnalyze, cut into modules once and for all. The two repositories do not follow each other.
+
+| Module | Content |
+|---|---|
+| `text.py` | decoding of the bytes, cleaning, atomic writing, redaction of the token |
+| `source.py` | Lichess address or identifier, download of the PGN |
+| `pgn.py` | lexical check and reading of the game |
+| `timecontrol.py` | time controls |
+| `answers.py` | answers of the player as data, side, headers, `context.md` |
+| `config.py` | settings of the server and their bounds |
+| `template.py` | prompt templates, in `templates/` |
+| `catalog.py` | catalog of openings |
+| `explorer.py` | token, client and collection of the explorer |
+| `engine.py` | Stockfish |
+| `summary.py` | `summary.md`, table of the short prompt |
+| `archive.py` | checked zip |
+| `collect.py` | `collect()`, the whole collection as a function |
+| `progress.py` | log lines and steps, sent to a sink chosen by the caller |
+| `worker.py`, `__main__.py` | the worker, the command line |
+
+What the files of the archive hold, how the game is checked, how the explorer is queried and how a prompt template is written are described in the technical documentation of [IAnalyze](https://github.com/deuza/IAnalyze): none of it changed.
+
+**What differs from IAnalyze:**
+
+- The answers come from a form, all at once: there is no terminal, no settings file of the player, no question asked again. An empty field is a default, as the Enter key was.
+- The settings come from the server, never from the player.
+- A pasted game is named `game` in the name of the archive, and its source reads `pasted PGN`.
+- The explorer is not queried a second time after an HTTP 429.
+- The address `https://lichess.org/game/<identifier>`, the one that Lichess writes in the Site tag of its games, is accepted. An address that ends with `/white` or `/black` gives the side of the player when neither the tags nor the answers do.
+- Dots alone between the moves, `1.e4 . c6`, are accepted, as python-chess reads them.
+- A prompt that cannot be written fails the whole collection.
+- The prompt reads "Prompt produced by ianalyze-web". `summary.md` keeps the option names of IAnalyze, `--min-moves` for example: the prompt describes that file, and the two must not diverge.
+- Two failures are told apart: `Refusal`, whose message is meant for the player, and `ServiceError`, meant for the administrator.
+
+`verify-analysis.py`, the checker of IAnalyze, is not part of this repository.
+
+## 8. Settings
+
+`/etc/ianalyze-web/ianalyze-web.ini`, in INI format, read by the worker and by each collection. A missing file, section or key keeps the default. An unknown section or key, or a value out of bounds, stops the worker: a typo in the name of a setting must not leave its default in force without a word.
+
+```bash
+cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
+```
+
+[deploy/ianalyze-web.ini](../deploy/ianalyze-web.ini) lists every setting, with its default and its role. The sections:
+
+| Section | Settings |
+|---|---|
+| `[engine]` | `stockfish`, `depth` (1 to 60), `multipv`, `threads`, `hash`, `pv_length`, `stockfish_moves` |
+| `[explorer]` | `enabled`, `database`, `speeds`, `ratings`, `token_file`, `catalog`, `min_games`, `min_frequency`, `exhaustive`, `min_moves`, `max_plies`, `pause` (2 at least), `timeout` |
+| `[limits]` | `max_pgn_bytes`, `max_game_plies` |
+| `[worker]` | `exchange_dir`, `heartbeat_timeout`, `job_timeout`, `result_ttl`, `explorer_rest`, `stop_grace`, `leave_grace` |
+
+The values of `threads`, `hash` and `multipv` are also checked against the engine, which announces its bounds, before each collection.
+
+**The token** lives in a file that holds nothing else, owned by `ianalyze-web`, in mode 600. It is only sent to the explorer, in the Authorization header, and appears neither in the journal nor in an archive.
+
+**The catalog** of openings is installed, and updated, by:
+
+```bash
+cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
+```
+
+## 9. Hardening
+
+**What the web server serves.** Only `www/`, through an alias: neither the `.git` folder, nor the Python package, nor the tests, nor the settings are under it. `www/lib/` is refused by the server, and locked by the code.
+
+**Headers**, set by the server configuration on everything under `/ianalyze-web/` (with nginx, the first three go out for the whole `server` block): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and the content security policy:
+
+```text
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
+connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+```
+
+The page loads its own scripts, its own style sheet and its own icon, talks to its own entry points, and nothing else: no inline script, no inline style, no frame.
+
+**Two configurations** are provided in `deploy/`, with the same policy:
+
+| File | Tried on |
+|---|---|
+| `apache2/ianalyze-web.conf` | Apache 2.4.58 with php-fpm 8.3, then in service on Apache 2.4 of Debian 13 with php-fpm 8.4 |
+| `nginx/ianalyze-web.conf` | nginx 1.24.0 with php-fpm 8.3 |
+
+Both were tried the same way: what is served and what is refused, header by header, then the page driven in a browser from the deposit to the result, through the server, php-fpm and a worker under its own user.
+
+The size of a request is bounded by PHP, `post_max_size` first, then `submit.php`. `LimitRequestBody` was tried in the Apache configuration and left out: in front of php-fpm, Apache 2.4.58 did not apply it.
+
+**The worker** runs under a system user without a home and without a shell. Its unit, `deploy/systemd/ianalyze-web.service`:
+
+- only writes in its runtime directory: `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`
+- gains nothing: `NoNewPrivileges`, an empty `CapabilityBoundingSet`, `SystemCallFilter=@system-service`
+- only reaches the network: `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`
+- takes its engine with it when it stops: `KillMode=control-group`
+
+`RestrictSUIDSGID` is left out on purpose: the worker sets the setgid bit on `incoming/`.
+
+**What an abuser can do.** The form is public, and an analysis costs processor time and requests to Lichess under the token of the server. One visitor can keep the single slot busy by sending games one after the other. The bounds are `max_game_plies`, `job_timeout`, the single slot, and the stop at the first HTTP 429. Nothing is kept about the visitors that would allow more: the address of a request only stays in the memory of the worker, to erase the previous result of the same address.
+
+## 10. Tests
+
+```bash
+cd /opt/ianalyze-web/app && ../venv/bin/python -m unittest
+```
+
+The suite needs python-chess, hence the virtual environment. It uses neither the network, nor a token, nor Stockfish: a fake UCI engine and a fake explorer stand in.
+
+| File | What it covers | Needs |
+|---|---|---|
+| `test_pgn.py`, `test_answers.py`, `test_config.py`, `test_template.py` | the game, the answers, the settings, the templates | |
+| `test_collect.py` | a whole collection, its refusals and its failures | |
+| `test_sigterm.py` | the stop on SIGTERM, during the engine and during a pause | |
+| `test_worker.py` | the slot, the timers, the erasing, the lock | |
+| `test_front.py` | the entry points and the page, in front of a real worker | `php` on the command line |
+| `test_browser.py` | the page driven in Chromium, also under the content security policy | node and Playwright |
+| `test_deploy.py` | the files of `deploy/` and the documents against the code | |
+
+The tests that need a tool are skipped without it. The whole suite passes on Ubuntu 24.04 with PHP 8.3 and Chromium, and on Debian 13 with Python 3.13 and PHP 8.4, where the browser tests are skipped. The content security policy has a single source: the browser tests read it in the Apache configuration, and another test checks that the nginx one carries the same.
+
+## 11. Taking over the project
+
+**Conventions**
+
+- Everything is in English: identifiers, comments, messages, commit messages.
+- No em dash, no guillemets, no emoji in the scripts. The heart in the footer of the page is the mark of the author, and the detective of its icon is written as numeric references.
+- The README, this document and `deploy/INSTALL.md` have a French version, `.fr.md`, on the same plan, kept up to date in the same change. The CHANGELOG is in English only.
+- Python is formatted by `ruff format`, 79 columns.
+- Every change of behavior comes with a test.
+- No code is removed to "optimize": a removal that is needed is said in the commit.
+
+**Checks before a commit**
+
+On the Python: `python3 -m compileall`, `ruff format --check`, `ruff check`, `flake8 --extend-ignore=E203,W503`, `mypy`, `bandit`, `codespell`, `vulture`. `mypy` must see python-chess: `mypy --python-executable <venv>/bin/python ianalyze_web tests`.\
+On the PHP: `php -l` and `phpcs --standard=PSR12`.\
+On `www/app.js`: `node --check` and eslint.\
+Then the suite.
+
+Some remarks are known and accepted:
+
+- `bandit`: B310 twice, the downloads of the catalog and of a Lichess game, from fixed https addresses; B110 once, the last-resort stop of the engine; B404 and B603, the worker starts the collection through `subprocess`, with a fixed command and without a shell
+- `vulture`: `redirect_request`, a method of urllib redefined, and three fields of `Answers` read by `getattr`
+- `phpcs`: PSR1.Files.SideEffects on the entry points, which define `IAW_ENTRY` and then act
+- `codespell`: "inexistant", a file name quoted as an example, and "nd", the suffix of "2nd"
+
+**Changing chess.js**: the file in `www/assets/`, the import in `www/chess-module.js`, and the checksum pinned in `tests/test_front.py`.
+
+**Branches and versions**
+
+- Work goes on the branch `dev`; `main` only receives the published versions.
+- The versions follow [Semantic Versioning](https://semver.org/), the CHANGELOG [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): between two merges, everything goes under Unreleased.
+- The version lives in `ianalyze_web/__init__.py`, from which the User-Agent sent to Lichess derives.
