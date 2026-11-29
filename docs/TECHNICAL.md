@@ -65,6 +65,7 @@ A request refused by the collection, a game that is not one for example, follows
 | `incoming/beat.<id>` | front | heartbeat, touched each time the page asks for the state |
 | `incoming/done.<id>` | front | the page has fetched the result |
 | `incoming/gone.<id>` | front | the page is leaving during the analysis |
+| `incoming/back.<id>` | front | the page is back, after a reload |
 | `jobs/<id>/state.json` | worker, collection | progress, then outcome |
 | `jobs/<id>/*.zip`, `*.prompt.txt` | collection | the result |
 | `work/<id>/` | worker | input of the collection, for the worker alone |
@@ -103,7 +104,7 @@ Four entry points in `www/`, without a session, a cookie or a database. Everythi
 | File | Method | Answers |
 |---|---|---|
 | `submit.php` | POST | 202 `{"status": "queued", "id"}`; 503 `busy` with `Retry-After`; 503 `unavailable` when the worker is not running; 400 with a message |
-| `status.php` | GET `id` | the state, `queued` while the request still waits for the worker; at `done`, the text of the prompt and `archive`, true or false, never a file name; 404 `unknown` |
+| `status.php` | GET `id`, and `back=1` from a reloaded page | the state, `queued` while the request still waits for the worker; at `done`, the text of the prompt and `archive`, true or false, never a file name; 404 `unknown` |
 | `download.php` | GET `id` | the archive; it erases nothing |
 | `release.php` | POST `id` | 204: the result can be erased or, while the analysis runs, the page is leaving; 404 `unknown` |
 
@@ -137,7 +138,9 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 
 **Opening a file.** The file button is not an upload: it has no `name` attribute, and the browser reads the file itself (UTF-8 when its bytes allow it, Windows-1252 otherwise, a byte order mark removed) and puts its text in the area of the game. The server receives the same `pgn` field as for a pasted game, under the same bounds and the same checks: nothing new reaches it. A file larger than the bound of the front is refused in the page.
 
-**Closed tabs.** On `pagehide`, a page that waits for an analysis posts its identifier to `release.php`, which leaves the mark `gone.<id>`. A reload goes through the same event: the page comes back and asks for news within a second, and a heartbeat newer than the mark cancels it. Without one after `leave_grace` seconds, the analysis is stopped and erased. The heartbeats remain the safety net for what sends no signal: a browser that crashes, a network that drops, a machine that goes to sleep.
+**Closed tabs.** On `pagehide`, a page that waits for an analysis posts its identifier to `release.php`, which leaves the mark `gone.<id>`. A reload goes through the same event: the page comes back and says so with its first request for news (`back=1`), which leaves the mark `back.<id>`; a return that is not older than the departure cancels it. A plain heartbeat cancels it as well, in case the return was lost or overtaken by the departure, but only when the worker sees it more than a second after the mark: a request for news already on its way when the page closed may be served after the mark is left, and is not a page that came back. Without either after `leave_grace` seconds, the analysis is stopped and erased. The heartbeats remain the safety net for what sends no signal: a browser that crashes, a network that drops, a machine that goes to sleep.
+
+**Clocks.** For the heartbeat and the two marks, the worker never reads the date of a file as a time. From one round to the next, it notes that the date of the heartbeat or of the mark has changed, and counts from that round on its own monotonic clock: a step of the system clock neither stops an analysis nor keeps one that nobody waits for. Only the cleanup of stray files compares a date with the time, and no analysis depends on it.
 
 **The icon** is `favicon.svg`, an emoji drawn by the font of the visitor: the only image of the page, and the reason for `img-src 'self'` in the policy.
 
@@ -163,7 +166,7 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 
 **The outcome** comes back as an exit code and a JSON object on standard output, which the worker sends to a file of `work/<id>/` (a pipe would block a collection that writes more than it holds): 0 done, 3 request refused, 4 failure of the server, 143 interrupted.
 
-**The explorer.** A collection stops querying it at the first HTTP 429, without a second try, and says so in its outcome. The worker then starts the next collections with `--no-explorer` for `explorer_rest` seconds. An HTTP 401, a refused token, stops the collection: the page says that the server could not complete the analysis, and the journal says why.
+**The explorer.** A collection stops querying it at the first HTTP 429, without a second try, and says so in its outcome, whether it then ends, fails or is stopped because the page left. The worker then starts the next collections with `--no-explorer` for `explorer_rest` seconds. An HTTP 401, a refused token, stops the collection: the page says that the server could not complete the analysis, and the journal says why.
 
 **The lock** is held by the process, not by a file: a second worker on the same directory refuses to start, and no stale lock ever has to be removed by hand.
 
@@ -240,7 +243,7 @@ cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
 
 **What the web server serves.** Only `www/`, through an alias: neither the `.git` folder, nor the Python package, nor the tests, nor the settings are under it. `www/lib/` is refused by the server, and locked by the code.
 
-**Headers**, set by the server configuration on everything under `/ianalyze-web/` (with nginx, the first three go out for the whole `server` block): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and the content security policy:
+**Headers**, set by the server configuration on everything under `/ianalyze/`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and the content security policy. With nginx, an error page that the `server` block redirects elsewhere by `error_page` goes out without them:
 
 ```text
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
@@ -290,6 +293,36 @@ The suite needs python-chess, hence the virtual environment. It uses neither the
 | `test_deploy.py` | the files of `deploy/` and the documents against the code | |
 
 The tests that need a tool are skipped without it. The whole suite passes on Ubuntu 24.04 with PHP 8.3 and Chromium, and on Debian 13 with Python 3.13 and PHP 8.4, where the browser tests are skipped. The content security policy has a single source: the browser tests read it in the Apache configuration, and another test checks that the nginx one carries the same.
+
+**The browser tests** are those of `test_browser.py`: they drive the page in Chromium, through [Playwright](https://playwright.dev/docs/intro), in front of `php -S` and a real worker with the fake engine. They belong on a development machine, not on the server. Node.js comes from Debian:
+
+```bash
+apt install nodejs npm
+```
+
+Playwright goes in the directory that holds the clone, not in the clone: node looks for its modules in the parent directories, and nothing is added to the repository. From that directory, as root, since the second command has apt install the libraries that Chromium needs:
+
+```bash
+npm install playwright@1.63.0
+```
+
+```bash
+npx playwright install --with-deps chromium
+```
+
+Then the tests, from the clone, whose virtual environment is assumed in `venv/`:
+
+```bash
+cd ianalyze-web && venv/bin/python -m unittest tests.test_browser
+```
+
+With `IANALYZE_WEB_SCREENSHOTS`, they leave a screenshot of each view in the directory named: those of `docs/images/` come from there.
+
+```bash
+IANALYZE_WEB_SCREENSHOTS=/tmp/shots venv/bin/python -m unittest tests.test_browser
+```
+
+Playwright lists Debian 13 on x86-64 and arm64 among its systems, and its site asks for Node.js 22 or later, where Debian 13 ships 20.19; the package of version 1.63.0 still declares Node.js 20 or later. With that Node.js 20.19.2 and Playwright 1.63.0, they pass on Ubuntu 24.04, x86-64; a later Playwright may refuse it, hence the version in the command. These steps were not run on Debian 13 itself.
 
 ## 11. Taking over the project
 

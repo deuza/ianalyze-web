@@ -3,6 +3,8 @@
 import dataclasses
 import pathlib
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -17,6 +19,7 @@ UNIT = (DEPLOY / "systemd" / "ianalyze-web.service").read_text(
 )
 NGINX = (DEPLOY / "nginx" / "ianalyze-web.conf").read_text(encoding="utf-8")
 INSTALL = (DEPLOY / "INSTALL.md").read_text(encoding="utf-8")
+INSTALL_FR = (DEPLOY / "INSTALL.fr.md").read_text(encoding="utf-8")
 SETTINGS = DEPLOY / "ianalyze-web.ini"
 
 
@@ -97,9 +100,7 @@ class Unit(unittest.TestCase):
 
 class Apache(unittest.TestCase):
     def test_only_www_is_served(self) -> None:
-        self.assertIn(
-            "Alias /ianalyze-web /opt/ianalyze-web/app/www\n", APACHE
-        )
+        self.assertIn("Alias /ianalyze /opt/ianalyze-web/app/www\n", APACHE)
         self.assertEqual(
             re.findall(r"<Directory ([^>]+)>", APACHE),
             ["/opt/ianalyze-web/app/www", "/opt/ianalyze-web/app/www/lib"],
@@ -137,7 +138,11 @@ class Nginx(unittest.TestCase):
         apache = re.findall(
             r'Header always set Content-Security-Policy "([^"]+)"', APACHE
         )
-        nginx = re.findall(r'~\^/ianalyze-web\(/\|\$\) "([^"]+)";', NGINX)
+        nginx = re.findall(
+            r"map \$uri \$ianalyze_web_csp \{\s+"
+            r'~\^/ianalyze\(/\|\$\) "([^"]+)";',
+            NGINX,
+        )
         self.assertEqual(len(nginx), 1)
         self.assertEqual(nginx, apache)
 
@@ -148,16 +153,180 @@ class Nginx(unittest.TestCase):
             ("Referrer-Policy", "no-referrer"),
         ):
             self.assertIn('Header always set %s "%s"' % (name, value), APACHE)
-            self.assertIn('add_header %s "%s" always;' % (name, value), NGINX)
+            # Under nginx the value comes from a map, which only gives
+            # it under /ianalyze/: a site that shares the server
+            # block keeps its own headers.
+            found = re.search(
+                r"add_header %s \$(ianalyze_web_\w+) always;" % name, NGINX
+            )
+            assert found is not None
+            self.assertRegex(
+                NGINX,
+                r"map \$uri \$%s \{\s+"
+                r'~\^/ianalyze\(/\|\$\) "%s";\s+default "";'
+                % (found.group(1), value),
+            )
 
     def test_only_www_is_served(self) -> None:
         self.assertIn("alias /opt/ianalyze-web/app/www/;", NGINX)
-        self.assertRegex(
-            NGINX, r"location \^~ /ianalyze-web/lib/ \{\s+deny all;"
-        )
+        self.assertRegex(NGINX, r"location \^~ /ianalyze/lib/ \{\s+deny all;")
         # Every path of the repository named there is under www/.
         for path in re.findall(r"/opt/ianalyze-web/app/(\S*?)[;$/ ]", NGINX):
             self.assertEqual(path.split("/")[0], "www", path)
+
+
+class Uninstall(unittest.TestCase):
+    SCRIPT = DEPLOY / "uninstall.sh"
+
+    def setUp(self) -> None:
+        self.text = self.SCRIPT.read_text(encoding="utf-8")
+
+    def test_it_removes_exactly_this(self) -> None:
+        # Every removal, in full: no variable in a path, nothing more,
+        # nothing less.
+        wants = (
+            "run rm -f /etc/systemd/system/multi-user.target.wants"
+            "/ianalyze-web.service"
+        )
+        removals = [
+            line.strip()
+            for line in re.findall(r"^\s*run rm .*$", self.text, re.MULTILINE)
+        ]
+        self.assertEqual(
+            sorted(removals),
+            sorted(
+                [
+                    "run rm -f /etc/systemd/system/ianalyze-web.service",
+                    wants,
+                    "run rm -f /etc/apache2/conf-enabled/ianalyze-web.conf",
+                    "run rm -f /etc/apache2/conf-available/ianalyze-web.conf",
+                    "run rm -f /etc/nginx/sites-enabled/ianalyze-web.conf",
+                    "run rm -rf /opt/ianalyze-web",
+                    "run rm -rf /var/lib/ianalyze-web",
+                    "run rm -rf /run/ianalyze-web",
+                    "run rm -rf /etc/ianalyze-web",
+                ]
+            ),
+        )
+        # No other rm, chown or chmod than those that go through run.
+        for line in self.text.splitlines():
+            code = line.split("#", 1)[0]
+            if re.search(r"\b(rm|chown|chmod|userdel|gpasswd)\b", code):
+                with self.subTest(line=line.strip()):
+                    self.assertRegex(
+                        code, r"^\s*run (rm|chown|chmod|userdel|gpasswd) "
+                    )
+        for wanted in (
+            "run a2disconf -q -p ianalyze-web",
+            "run gpasswd -d www-data ianalyze-web",
+            "run userdel ianalyze-web",
+            "run chown -R root:root /etc/ianalyze-web",
+            "run chmod -R go-rwx /etc/ianalyze-web",
+            "groupdel ianalyze-web",
+        ):
+            with self.subTest(wanted=wanted):
+                self.assertIn(wanted, self.text)
+
+    def test_worker_first_user_last(self) -> None:
+        steps = re.search(r"all_steps\(\) \{\n(.*?)\n\}", self.text, re.DOTALL)
+        assert steps is not None
+        self.assertEqual(
+            steps.group(1).split(),
+            [
+                "remove_worker",
+                "check_worker_stopped",
+                "remove_apache",
+                "remove_nginx",
+                "leave_group",
+                "remove_files",
+                "remove_settings",
+                "remove_user",
+            ],
+        )
+
+    def test_dry_run_and_question_come_before_the_real_pass(self) -> None:
+        real = self.text.rindex("TELL_ONLY=0\nall_steps")
+        dry = self.text.index('if [ "$DRY_RUN" -eq 1 ]; then')
+        asked = self.text.index("printf 'Proceed? [y/N] '")
+        self.assertLess(dry, asked)
+        self.assertLess(asked, real)
+        # And the first pass, which only tells, is the only other one.
+        self.assertEqual(self.text.count("all_steps\n"), 1)
+        self.assertEqual(self.text.count("plan=$(all_steps)"), 1)
+
+    def test_purge_puts_the_token_aside(self) -> None:
+        # Moved before the directory is removed, to a fixed place or,
+        # when a token is already there, to a dated one: never over it.
+        saved = self.text.index(
+            'run mv /etc/ianalyze-web/lichess_token "$SAVED_TOKEN"'
+        )
+        removed = self.text.index("run rm -rf /etc/ianalyze-web\n")
+        self.assertLess(saved, removed)
+        self.assertIn('run chmod 600 "$SAVED_TOKEN"', self.text)
+        self.assertRegex(
+            self.text,
+            r"SAVED_TOKEN=/root/ianalyze-web\.lichess_token\.\$\(date [^)]+\)\n"
+            r"else\n\s+SAVED_TOKEN=/root/ianalyze-web\.lichess_token\n",
+        )
+        for document in (INSTALL, INSTALL_FR):
+            self.assertIn("/root/ianalyze-web.lichess_token", document)
+
+    def test_it_tells_a_shell_left_in_a_removed_directory(self) -> None:
+        self.assertIn("STARTED_IN=$(pwd", self.text)
+        self.assertRegex(
+            self.text, r"/opt/ianalyze-web \| /opt/ianalyze-web/\*\)"
+        )
+
+    def test_nginx_file_of_the_administrator_is_kept(self) -> None:
+        self.assertNotIn(
+            "rm -f /etc/nginx/sites-available/ianalyze-web.conf", self.text
+        )
+
+    def test_settings_and_token_only_go_with_purge(self) -> None:
+        # The one removal of /etc/ianalyze-web sits in the branch of
+        # --purge, before its "else".
+        self.assertEqual(self.text.count("rm -rf /etc/ianalyze-web"), 1)
+        branch = self.text.index('        if [ "$PURGE" -eq 1 ]; then\n')
+        removal = self.text.index("run rm -rf /etc/ianalyze-web\n")
+        otherwise = self.text.index("        else\n", branch)
+        self.assertLess(branch, removal)
+        self.assertLess(removal, otherwise)
+
+    def test_it_asks_or_refuses_before_anything(self) -> None:
+        # Both answers come before the root check and before any step:
+        # they are safe to run anywhere.
+        shell = shutil.which("sh")
+        assert shell is not None
+        helped = subprocess.run(
+            [shell, str(self.SCRIPT), "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(helped.returncode, 0)
+        self.assertIn("--dry-run", helped.stdout)
+        self.assertIn("--purge", helped.stdout)
+        unknown = subprocess.run(
+            [shell, str(self.SCRIPT), "--everything"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(unknown.returncode, 2)
+        self.assertIn("unknown option", unknown.stderr)
+
+    def test_shell_reads_it(self) -> None:
+        shell = shutil.which("sh")
+        assert shell is not None
+        read = subprocess.run(
+            [shell, "-n", str(self.SCRIPT)], capture_output=True, check=False
+        )
+        self.assertEqual(read.returncode, 0, read.stderr)
+
+    def test_install_documents_it(self) -> None:
+        for document in (INSTALL, INSTALL_FR):
+            self.assertIn("uninstall.sh --dry-run", document)
+            self.assertIn("--purge", document)
 
 
 class Documents(unittest.TestCase):

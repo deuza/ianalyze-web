@@ -17,6 +17,7 @@ Exchange directory, /run/ianalyze-web by default:
                            for the state
         done.<id>          the page has fetched the result
         gone.<id>          the page says it is leaving, during an analysis
+        back.<id>          the page says it is back, after a reload
     jobs/<id>/             what the front reads
         state.json         progress, then outcome
         *.zip, *.prompt.txt
@@ -75,6 +76,10 @@ REQUEST_MARGIN = 65536
 #: Longest message of a refusal passed on to the player.
 MESSAGE_MAX = 2000
 
+#: Seconds after a mark of departure during which a heartbeat is not
+#: taken for a page that came back: it was asked before the page left.
+LEAVE_MARGIN = 1.0
+
 #: Largest outcome read from a collection. The collection bounds what it
 #: writes; this bound holds whatever it does.
 OUTCOME_MAX = 65536
@@ -131,9 +136,17 @@ class Job:
         self.process: subprocess.Popen | None = None
         #: File that receives the outcome of the collection.
         self.outcome: pathlib.Path | None = None
-        #: Start, on the monotonic clock and on that of the files.
+        #: Start, on the monotonic clock.
         self.started = time.monotonic()
-        self.started_wall = time.time()
+        #: Last news of the page, on the monotonic clock: the start, then
+        #: each round where the date of its heartbeat was seen to change.
+        self.news_at = self.started
+        #: Date of the heartbeat file at the last round, None without one.
+        self.beat_stamp: float | None = None
+        #: Date of the mark of departure at the last round, None without
+        #: one, and the round where that date was first seen.
+        self.gone_stamp: float | None = None
+        self.gone_at = 0.0
         #: End of the collection, on the monotonic clock.
         self.finished = 0.0
 
@@ -245,15 +258,30 @@ class Worker:
         """Erases everything an analysis left."""
         shutil.rmtree(job.folder, ignore_errors=True)
         shutil.rmtree(self.work / job.identifier, ignore_errors=True)
-        for name in ("beat", "done", "gone"):
+        for name in ("beat", "done", "gone", "back"):
             with contextlib.suppress(OSError):
                 (self.incoming / ("%s.%s" % (name, job.identifier))).unlink()
         self.waiting.pop(job.identifier, None)
 
     def _free_slot(self) -> None:
         """Removes the request served: the next one can come in."""
-        with contextlib.suppress(OSError):
+        try:
             self.slot.unlink()
+        except IsADirectoryError:
+            # Not a request, and nothing the front writes: a directory
+            # there would hold the slot until the worker is restarted.
+            # It is moved aside first, which only takes the rights of
+            # the worker on incoming/: what it holds may belong to
+            # another user, and resist: the slot is free all the same,
+            # and what resists stays aside under its other name.
+            aside = self.incoming / ("refused.%d" % time.monotonic_ns())
+            try:
+                os.rename(self.slot, aside)
+            except OSError:
+                aside = self.slot
+            shutil.rmtree(aside, ignore_errors=True)
+        except OSError:
+            pass
 
     # -- The request ------------------------------------------------------
 
@@ -471,11 +499,9 @@ class Worker:
             self.current = None
         self._free_slot()
 
-    def _finish(self, job: Job, code: int) -> None:
-        """Reads the outcome of a collection that has ended by itself."""
-        process = job.process
-        if process is None:
-            return
+    @staticmethod
+    def _read_outcome(job: Job) -> dict:
+        """What the collection wrote when it ended, {} if nothing."""
         raw = b""
         if job.outcome is not None:
             try:
@@ -483,16 +509,35 @@ class Worker:
                     raw = file.read(OUTCOME_MAX)
             except OSError:
                 raw = b""
-        self._kill_group(process)
-        if process.stdout is not None:
-            process.stdout.close()
-        job.process = None
         try:
             outcome = json.loads(raw)
         except ValueError:
             outcome = None
-        if not isinstance(outcome, dict):
-            outcome = {}
+        return outcome if isinstance(outcome, dict) else {}
+
+    def _heed_rate_limit(self, outcome: dict) -> None:
+        """
+        Leaves the explorer alone after an HTTP 429, however the
+        collection ended: done, failed, or stopped because the page left.
+        """
+        if outcome.get("rate_limited") is True:
+            self.rest_until = time.monotonic() + self.config.explorer_rest
+            note(
+                "Explorer: HTTP 429 received, left alone for %d seconds."
+                % self.config.explorer_rest
+            )
+
+    def _finish(self, job: Job, code: int) -> None:
+        """Reads the outcome of a collection that has ended by itself."""
+        process = job.process
+        if process is None:
+            return
+        outcome = self._read_outcome(job)
+        self._kill_group(process)
+        if process.stdout is not None:
+            process.stdout.close()
+        job.process = None
+        self._heed_rate_limit(outcome)
 
         if code == EXIT_DONE and outcome.get("status") == "done":
             archive, prompt = outcome.get("archive"), outcome.get("prompt")
@@ -509,14 +554,6 @@ class Worker:
                     )
                 )
             ):
-                if outcome.get("rate_limited") is True:
-                    self.rest_until = (
-                        time.monotonic() + self.config.explorer_rest
-                    )
-                    note(
-                        "Explorer: HTTP 429 received, left alone for %d "
-                        "seconds." % self.config.explorer_rest
-                    )
                 self._settle(
                     job, status="done", archive=archive, prompt=prompt
                 )
@@ -539,62 +576,91 @@ class Worker:
         """Stops an analysis and erases it: nobody waits for it."""
         note("Collection stopped: %s." % reason)
         self._stop(job)
+        # A collection stopped by SIGTERM still says what it met.
+        self._heed_rate_limit(self._read_outcome(job))
         self._purge(job)
         self.current = None
         self._free_slot()
 
-    def _last_beat(self, job: Job) -> float | None:
-        """Date of the last heartbeat of the page, None without one."""
+    def _file_date(self, name: str) -> float | None:
+        """Date of a regular file of incoming/, None without one."""
         try:
-            status = os.lstat(self.incoming / ("beat.%s" % job.identifier))
+            status = os.lstat(self.incoming / name)
         except OSError:
             return None
         if not stat.S_ISREG(status.st_mode):
             return None
         return status.st_mtime
 
-    def _last_news(self, job: Job) -> float:
-        """Time of the last heartbeat of the page, or of the start."""
-        beat = self._last_beat(job)
-        if beat is None:
-            return job.started_wall
-        return max(job.started_wall, beat)
+    def _observe(self, job: Job) -> None:
+        """
+        Notes what the page left since the last round.
+
+        The dates of the files are only compared with themselves, from
+        one round to the next: a date that changed is news. When it
+        changed is read on the monotonic clock of the worker, so that
+        neither a step of the system clock nor the few milliseconds
+        between that clock and the one that dates the files can stop an
+        analysis, or keep one that nobody waits for.
+        """
+        now = time.monotonic()
+        beat = self._file_date("beat.%s" % job.identifier)
+        if beat is not None and beat != job.beat_stamp:
+            job.news_at = now
+        job.beat_stamp = beat
+        gone = self._file_date("gone.%s" % job.identifier)
+        if gone is not None and gone != job.gone_stamp:
+            job.gone_at = now
+        job.gone_stamp = gone
+        if gone is None:
+            # A return with no departure to cancel: a duplicated tab, a
+            # departure that was lost. Kept, it would be compared one day
+            # with a departure dated by a clock that stepped back.
+            with contextlib.suppress(OSError):
+                (self.incoming / ("back.%s" % job.identifier)).unlink()
 
     def _page_left(self, job: Job) -> bool:
         """
         True if the page said it was leaving and did not come back.
 
         A page that is closed leaves a mark, gone.<id>. A page that is
-        reloaded leaves the same one, then asks for news again within a
-        second: a heartbeat newer than the mark cancels it. Without one
-        after leave_grace seconds, the page is gone for good.
+        reloaded leaves the same one, then comes back and says so with
+        its first request for news, which leaves back.<id>: a mark of
+        return that is not older than the mark of departure cancels it.
+        Both dates are those of files, given by the same clock.
 
-        The mark is only compared with the heartbeat, two dates of files
-        given by the same clock. The start of the analysis is read on the
-        precise clock, which runs a few milliseconds ahead of that of the
-        files: compared with it, a mark left right after the start looked
-        older than the start, and was forgotten.
+        A plain heartbeat cancels the departure too, but only when it is
+        seen well after the mark: a request for news already on its way
+        when the page closed may be served after the mark is left, and
+        is not a page that came back. This second way covers a return
+        whose own mark was lost or overtaken by the departure.
+
+        Without either after leave_grace seconds, the page is gone for
+        good.
         """
-        mark = self.incoming / ("gone.%s" % job.identifier)
-        try:
-            status = os.lstat(mark)
-        except OSError:
+        if job.gone_stamp is None:
             return False
-        if not stat.S_ISREG(status.st_mode):
+        back = self._file_date("back.%s" % job.identifier)
+        margin = min(LEAVE_MARGIN, self.config.leave_grace / 2)
+        if (back is not None and back >= job.gone_stamp) or (
+            job.news_at > job.gone_at + margin
+        ):
+            # The page is back: both marks are forgotten.
+            for name in ("gone", "back"):
+                with contextlib.suppress(OSError):
+                    (
+                        self.incoming / ("%s.%s" % (name, job.identifier))
+                    ).unlink()
+            job.gone_stamp = None
             return False
-        beat = self._last_beat(job)
-        if beat is not None and beat > status.st_mtime:
-            # The page is back: the mark is forgotten.
-            with contextlib.suppress(OSError):
-                mark.unlink()
-            return False
-        return time.time() - status.st_mtime > self.config.leave_grace
+        return time.monotonic() - job.gone_at > self.config.leave_grace
 
     def _watch(self, job: Job) -> None:
         """Watches the collection under way."""
         if job.process is None:
             return
         code = job.process.poll()
+        self._observe(job)
         if code is not None:
             self._finish(job, code)
         elif time.monotonic() - job.started > self.config.job_timeout:
@@ -603,9 +669,7 @@ class Worker:
             )
         elif self._page_left(job):
             self._abandon(job, "the page was closed")
-        elif time.time() - self._last_news(job) > (
-            self.config.heartbeat_timeout
-        ):
+        elif time.monotonic() - job.news_at > (self.config.heartbeat_timeout):
             self._abandon(
                 job,
                 "no news of the page for %d seconds"
@@ -640,7 +704,10 @@ class Worker:
             if entry.name == self.slot.name:
                 continue
             kind, _, identifier = entry.name.partition(".")
-            if kind in ("beat", "done", "gone") and identifier in known:
+            if (
+                kind in ("beat", "done", "gone", "back")
+                and identifier in known
+            ):
                 continue
             try:
                 if entry.lstat().st_mtime > limit:

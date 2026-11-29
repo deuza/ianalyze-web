@@ -18,7 +18,7 @@ Où vivent les choses :
 | le dossier d'échange | `/run/ianalyze-web/`, créé par systemd |
 
 Le serveur web ne sert que `/opt/ianalyze-web/app/www`, sous
-`/ianalyze-web`.
+`/ianalyze`.
 
 ## 1. Paquets
 
@@ -148,7 +148,7 @@ apache2ctl configtest && systemctl reload apache2
 ### Avec nginx à la place
 
 [nginx/ianalyze-web.conf](nginx/ianalyze-web.conf) est un bloc `server`
-entier, à adapter : sur un serveur qui a déjà le sien, déplacez le `map`
+entier, à adapter : sur un serveur qui a déjà le sien, déplacez les `map`
 dans le bloc `http`, et les lignes `add_header` et les trois `location`
 dans le bloc `server` existant. L'utilisateur qui rejoint le groupe à l'étape 6
 est celui du pool php-fpm, `www-data` chez Debian, et non celui de nginx
@@ -173,15 +173,15 @@ fichiers PHP inclus répondent 403, et un dépôt sans partie est refusé
 avec son motif. Remplacez `example.org` par le nom de votre serveur :
 
 ```bash
-curl -sI https://example.org/ianalyze-web/ | grep -i -E '^HTTP|content-security'
+curl -sI https://example.org/ianalyze/ | grep -i -E '^HTTP|content-security'
 ```
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze-web/lib/exchange.php
+curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze/lib/exchange.php
 ```
 
 ```bash
-curl -s -X POST https://example.org/ianalyze-web/submit.php
+curl -s -X POST https://example.org/ianalyze/submit.php
 ```
 
 Ouvrez ensuite la page dans un navigateur et envoyez une partie courte.
@@ -195,6 +195,50 @@ cd /opt/ianalyze-web/app && git pull && systemctl restart ianalyze-web
 Redémarrer le worker arrête l'analyse en cours et efface tout ce qu'il
 détient. Après un changement de `deploy/apache2/ianalyze-web.conf`,
 recopiez-la et rechargez Apache, comme à l'étape 8.
+
+## Désinstaller
+
+[uninstall.sh](uninstall.sh) défait les étapes ci-dessus, le worker
+d'abord et son utilisateur en dernier : le service et son unité, la
+configuration du serveur web, le groupe que `www-data` a rejoint,
+`/opt/ianalyze-web`, `/var/lib/ianalyze-web`, `/run/ianalyze-web`, puis
+l'utilisateur du worker. Il montre ce qu'il s'apprête à faire et demande
+avant de le faire. D'abord, pour voir sans rien toucher :
+
+```bash
+sh /opt/ianalyze-web/app/deploy/uninstall.sh --dry-run
+```
+
+Puis pour de bon. Le script supprime le dépôt d'où il est lancé, ce qui
+ne le gêne pas :
+
+```bash
+sh /opt/ianalyze-web/app/deploy/uninstall.sh
+```
+
+Ce qu'il laisse, à dessein :
+
+- `/etc/ianalyze-web`, les réglages et le jeton Lichess, remis à root
+  seul. `--purge` le supprime aussi, mais pas le jeton, qui est déplacé
+  dans `/root/ianalyze-web.lichess_token`, pour root seul ;
+- sous nginx, le fichier de `sites-available`, que vous avez adapté ou
+  fondu dans un bloc `server` à vous : seul son lien dans
+  `sites-enabled` est retiré ;
+- les paquets de l'étape 1 et le module `headers` d'Apache, qui peuvent
+  servir à autre chose ;
+- le jeton lui-même, qui se révoque sur lichess.org.
+
+`--yes` saute la question. Si le worker tourne sous autre chose que
+systemd, arrêtez-le d'abord : le script refuse de supprimer quoi que ce
+soit sous un worker qui tourne encore.
+
+Une nouvelle installation reprend le jeton que `--purge` a mis de côté,
+à l'étape 4, à la place de l'éditeur : le fichier garde le propriétaire
+et les droits que l'étape vient de lui donner.
+
+```bash
+cat /root/ianalyze-web.lichess_token > /etc/ianalyze-web/lichess_token
+```
 
 ## Facultatif : la suite de tests sur le serveur
 

@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import pathlib
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -17,6 +18,11 @@ from . import USER_AGENT
 from .catalog import Catalog
 from .progress import log, step
 from .text import decode_bytes, is_regular_file, redact, write_text
+
+#: Set at the first HTTP 429 of the process. A collection that then fails
+#: or is stopped has no result to carry the news: the command line reads
+#: this flag to tell the worker all the same.
+RATE_LIMIT_SEEN = threading.Event()
 
 #: Explorer host. The old name explorer.lichess.ovh no longer answers.
 EXPLORER_URL = "https://explorer.lichess.org/masters"
@@ -269,6 +275,7 @@ class Explorer:
                 # reads this flag to leave the explorer alone for a
                 # while.
                 self.rate_limited = True
+                RATE_LIMIT_SEEN.set()
                 log("429 received, the explorer is left alone.")
             return err.code, {"_error": redact(body, self.token)[:500]}
         except (OSError, http.client.HTTPException) as err:

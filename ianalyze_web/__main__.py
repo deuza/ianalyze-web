@@ -50,6 +50,7 @@ from .collect import (
     raise_on_sigterm,
 )
 from .config import DEFAULT_CONFIG, read_config
+from .explorer import RATE_LIMIT_SEEN
 from .progress import set_sinks
 from .text import RE_CONTROLS, write_text
 from .worker import Worker, note
@@ -195,9 +196,17 @@ def run_collect(options: argparse.Namespace) -> int:
         if not options.verbose:
             line = hide_paths(line, folders, keep_name=False)
         sys.stderr.write(line + "\n")
-        return outcome(EXIT_FAILED, status="failed")
+        return outcome(
+            EXIT_FAILED,
+            status="failed",
+            rate_limited=RATE_LIMIT_SEEN.is_set(),
+        )
     except Interrupted:
-        return outcome(EXIT_INTERRUPTED, status="interrupted")
+        return outcome(
+            EXIT_INTERRUPTED,
+            status="interrupted",
+            rate_limited=RATE_LIMIT_SEEN.is_set(),
+        )
     return outcome(
         0,
         status="done",

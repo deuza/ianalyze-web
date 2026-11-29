@@ -126,7 +126,7 @@ What the web server itself writes in its access log, an address and a time for e
 
 ## 4. Installation
 
-For a Debian 13 (Trixie) server that already runs Apache, or nginx, with php-fpm. The steps, one command at a time, are in [deploy/INSTALL.md](deploy/INSTALL.md).
+For a Debian 13 (Trixie) server that already runs Apache, or nginx, with php-fpm. The steps, one command at a time, are in [deploy/INSTALL.md](deploy/INSTALL.md); the page is then served under `/ianalyze/`. [deploy/uninstall.sh](deploy/uninstall.sh) undoes them.
 
 What it takes:
 
