@@ -2,6 +2,7 @@
 
 import unittest
 
+from ianalyze_web import progress
 from ianalyze_web.pgn import load_game
 from ianalyze_web.text import decode_bytes
 
@@ -21,9 +22,16 @@ class LoadGame(unittest.TestCase):
             '[White "A"]\r\n[Black "B"]\r\n[Result "0-1"]\r\n[ECO ""]\r\n'
             "1.e4 e5\r\n2.Ng1f3 Nb8c6\r\n0-1\r\n\n\r0-1"
         )
+        # The log goes to a sink: without one it would be written among
+        # the dots of the test run.
+        said: list[str] = []
+        progress.set_sinks(said.append, lambda *step: None)
+        self.addCleanup(progress.set_sinks)
         game = load_game(text)
         self.assertEqual(len(list(game.mainline_moves())), 4)
         self.assertEqual(game.headers["Result"], "0-1")
+        self.assertEqual(len(said), 1)
+        self.assertIn("Result repeated at the end of the file", said[0])
 
     def test_tricky_game(self) -> None:
         text = decode_bytes((TESTS / "test.pgn").read_bytes())[0]

@@ -313,3 +313,19 @@ apt install php8.4-cli
 ```bash
 cd /opt/ianalyze-web/app && ../venv/bin/python -m unittest
 ```
+
+Elle dure environ deux minutes et affiche une ligne de points, puis son
+décompte. La dernière ligne doit dire `OK` :
+
+```text
+----------------------------------------------------------------------
+Ran 223 tests in 113.085s
+
+OK (skipped=15)
+```
+
+Le nombre de tests grandit avec les versions. Les tests sautés sont
+ceux de la page dans un navigateur, qui demandent Node.js et
+Playwright : [docs/TECHNICAL.fr.md](../docs/TECHNICAL.fr.md),
+section 10. Autre chose que des points et la lettre `s` avant le
+décompte, une ligne de texte ou un `F`, mérite d'être signalé.
