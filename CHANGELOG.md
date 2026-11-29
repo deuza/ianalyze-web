@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `pyproject.toml` names Python 3.13 as the target of the formatter, the
+  version the project is tested on, and `docs/TECHNICAL.md` says what
+  this file is for.
+
 ### Fixed
 
 - A page closed within milliseconds of the start of its analysis was

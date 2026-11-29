@@ -298,7 +298,7 @@ Les tests qui demandent un outil sont sautés sans lui. Toute la suite passe sur
 - Tout est en anglais : identifiants, commentaires, messages, messages de commit.
 - Pas de tiret cadratin, pas de guillemets chevrons, pas d'émoji dans les scripts. Le coeur du pied de page est la marque de l'auteur, et le détective de son icône s'écrit en références numériques.
 - Le README, ce document et `deploy/INSTALL.md` ont une version française, `.fr.md`, sur le même plan, tenue à jour dans le même changement. Le CHANGELOG est en anglais seul.
-- Python est mis en forme par `ruff format`, 79 colonnes.
+- Python est mis en forme par `ruff format`, 79 colonnes. `pyproject.toml` ne porte que les réglages de cet outil (longueur de ligne, Python 3.13 pour cible, une règle ignorée) : il ne construit rien, le paquet s'utilise depuis le dépôt, et le serveur n'en a pas besoin.
 - Tout changement de comportement vient avec un test.
 - Aucun code n'est retiré pour "optimiser" : un retrait nécessaire se dit dans le commit.
 

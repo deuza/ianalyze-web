@@ -298,7 +298,7 @@ The tests that need a tool are skipped without it. The whole suite passes on Ubu
 - Everything is in English: identifiers, comments, messages, commit messages.
 - No em dash, no guillemets, no emoji in the scripts. The heart in the footer of the page is the mark of the author, and the detective of its icon is written as numeric references.
 - The README, this document and `deploy/INSTALL.md` have a French version, `.fr.md`, on the same plan, kept up to date in the same change. The CHANGELOG is in English only.
-- Python is formatted by `ruff format`, 79 columns.
+- Python is formatted by `ruff format`, 79 columns. `pyproject.toml` only holds the settings of that tool (line length, Python 3.13 as target, one rule ignored): it builds nothing, the package is used from the repository, and the server does not need it.
 - Every change of behavior comes with a test.
 - No code is removed to "optimize": a removal that is needed is said in the commit.
 

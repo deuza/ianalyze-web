@@ -369,7 +369,9 @@ Connu, non corrigé, à reprendre après la 0.1.0 :
   dans le bac à sable entre lancement et marque : 0,2 ms. La marque
   n'est plus comparée qu'au fichier de battement. Ne pas comparer une
   date de fichier à `time.time()` quand quelques millisecondes comptent.
-- À faire : une ligne sur `pyproject.toml` dans TECHNICAL.
+- Lot 9b : `pyproject.toml` expliqué dans TECHNICAL (réglages de ruff
+  seulement), cible passée de py311 à py313, la seule version essayée
+  (bac à sable et VM). ruff ne signale rien de plus sous cette cible.
 
 ## Dossier d'échange
 
