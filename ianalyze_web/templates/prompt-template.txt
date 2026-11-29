@@ -190,7 +190,6 @@ your memory.
 
 #! note The line on case A or B comes first, then the recap: TOOLS
 #! note and START both asked for the start of the answer.
-#! if ANSWERS
 The "Analysis instructions" section holds the answers of the player:
 ask no question. After the line of TOOLS on case A or B, give a recap
 of five lines at most (side, time control, result, Elo, opening and
@@ -202,30 +201,6 @@ with the analysis. Only exception: if the side of the player is
 variation, scope and goal), then go straight on with the analysis. Only
 exception: if the side of the player is "unknown", ask for it in one
 sentence and wait.
-#! end
-#! else
-The script did not collect the answers of the player to the startup
-questions. After the line of TOOLS on case A or B, give a recap of five
-#! if EXPLORER
-lines at most (side, time control, result, Elo, opening and variation,
-first exit from theory), ask the following questions in a single
-message, numbered, with the default in parentheses, then stop and wait
-for the answer:
-#! else
-lines at most (side, time control, result, Elo, opening and variation),
-ask the following questions in a single message, numbered, with the
-default in parentheses, then stop and wait for the answer:
-#! end
-   a. Scope: the first N moves, or the whole game?
-      (default: the whole game)
-   b. What do you want to understand in this game?
-      (default: left open)
-   c. Particular context: time trouble, fatigue, unknown opening,
-      particular opponent? (default: nothing)
-   d. Other comments to include in the final PGN?
-      (default: nothing)
-An answer such as "go ahead" or "defaults" accepts all the defaults.
-Never ask these questions again afterwards.
 #! end
 
 #! if SIDE_KNOWN

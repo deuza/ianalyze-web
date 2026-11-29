@@ -291,7 +291,8 @@ class Uninstall(unittest.TestCase):
         self.assertIn('run chmod 600 "$SAVED_TOKEN"', self.text)
         self.assertRegex(
             self.text,
-            r"SAVED_TOKEN=/root/ianalyze-web\.lichess_token\.\$\(date [^)]+\)\n"
+            r"SAVED_TOKEN=/root/ianalyze-web\.lichess_token"
+            r"\.\$\(date [^)]+\)\n"
             r"else\n\s+SAVED_TOKEN=/root/ianalyze-web\.lichess_token\n",
         )
         for document in (INSTALL, INSTALL_FR):

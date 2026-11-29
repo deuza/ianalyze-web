@@ -331,7 +331,7 @@ def opening_sentence(explorer: dict | None, database_label: str) -> str:
     return " ".join(sentences)
 
 
-def player_instructions(context: str | None) -> str:
+def player_instructions(context: str) -> str:
     """
     For the short prompt, what the player really specified: those of
     their answers to the startup questions that they did not leave at
@@ -339,8 +339,6 @@ def player_instructions(context: str | None) -> str:
     repeated, nor is the time control when it comes from the TimeControl
     tag or stays unknown: the player then specified nothing.
     """
-    if context is None:
-        return ""
     return "\n".join(
         line
         for line in context.split("\n")
@@ -360,22 +358,21 @@ def write_summary(
     path: pathlib.Path,
     game: chess.pgn.Game,
     source: str,
-    instructions: str | None,
+    instructions: str,
     explorer: dict | None,
     no_explorer_reason: str | None,
     stockfish: dict,
     pv_length: int,
-    database_label: str = "masters",
-    filters: dict[str, str] | None = None,
-    appendices: list[str] | None = None,
-    pgn_complete: bool = False,
+    database_label: str,
+    filters: dict[str, str] | None,
+    appendices: list[str],
+    pgn_complete: bool,
 ) -> None:
     """
     Assembles the summary file in markdown, in the expected order.
 
-    `database_label` names the database queried in the titles and the text,
-    the masters database by default. `filters`, given only for the
-    Lichess database, is
+    `database_label` names the database queried in the titles and the
+    text. `filters`, given only for the Lichess database, is
     reproduced in section 2 so that the analyst knows which population of
     games the frequencies are about. `appendices` adds to section 5 the files
     produced in addition, context.md for example, and `pgn_complete`
@@ -400,17 +397,16 @@ def write_summary(
     a("This file contains no analysis, only collected data.")
     a("")
 
-    # -- 0. Analysis instructions, if given ---------------------------------
-    if instructions is not None:
-        a("## Analysis instructions")
-        a("")
-        a(
-            "The instructions below come with the data: they describe the "
-            "analysis expected from this folder."
-        )
-        a("")
-        a(instructions.strip())
-        a("")
+    # -- 0. Analysis instructions -------------------------------------------
+    a("## Analysis instructions")
+    a("")
+    a(
+        "The instructions below come with the data: they describe the "
+        "analysis expected from this folder."
+    )
+    a("")
+    a(instructions.strip())
+    a("")
 
     # -- 1. Headers and moves of the game -----------------------------------
     a("## 1. Headers and moves of the game")
@@ -873,7 +869,7 @@ def write_summary(
         )
     else:
         a("- `game.pgn`: the source PGN, with its original comments.")
-    for appendix in appendices or []:
+    for appendix in appendices:
         a(appendix)
     if explorer is not None:
         # Without the explorer, the archive does not have this folder:

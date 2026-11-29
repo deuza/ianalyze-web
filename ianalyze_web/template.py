@@ -27,14 +27,10 @@ RE_TEMPLATE_VALUE = re.compile(r"\{\{([A-Za-z_]+)\}\}")
 #: Conditions known to an "if" directive, and replaceable values. A name
 #: missing from these lists stops the script before the collection.
 PROMPT_CONDITIONS = (
-    "STOCKFISH",
     "EXPLORER",
     "LICHESS_DATABASE",
-    "MASTERS_DATABASE",
-    "ANSWERS",
     "SIDE_KNOWN",
     "USERNAME_KNOWN",
-    "RATING_DECLARED",
     "RESULT_CONTRADICTED",
     "INSTRUCTIONS_GIVEN",
     "OPENING_KNOWN",

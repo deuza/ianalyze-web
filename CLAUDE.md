@@ -520,6 +520,46 @@ prends les meilleures décisions"), relu par un relecteur indépendant.
   le sait, c'est sa consigne (demande du 29 novembre 2026).
 - Reste à rediscuter : le code mort laissé en place.
 
+## Lot 16 (29 novembre 2026) : retrait du code mort
+
+Décision de l'utilisateur, après discussion en DEBUG ON : tout retirer,
+familles A à F. Les coutures de test du worker (`command=`,
+`child_stderr`, `run(tick=)`, `read_config(None)`) ne sont pas du code
+mort et restent.
+
+- A : `data-answer-max` (index.php) et son assertion.
+- B : `UnicodeDecodeError` du `except` de `read_token`.
+- C : macOS (`IS_MACOS`, brew, chemin Homebrew, `import sys` de
+  engine.py). L'application ne vise que Debian ; essayée aussi sur
+  l'Ubuntu 24.04 du bac à sable, le README le dit.
+- D : conditions `STOCKFISH`, `MASTERS_DATABASE`, `RATING_DECLARED`,
+  `ANSWERS`. Pour `ANSWERS`, le retrait a emporté plus que les deux
+  lignes annoncées à l'utilisateur : la branche `#! else` du modèle
+  complet (25 lignes, les questions posées quand le script n'a pas les
+  réponses), jamais rendue ici. Signalé à la livraison.
+- E : `None` et défauts jamais pris de `summary.py` et `explorer.py`.
+  `collect()` teste `token is not None and catalog is not None`, les
+  deux étant lus ensemble.
+- F : `read_text_file` fondue dans `read_text`.
+- Règle des modèles reformulée : `prompt-template.txt` n'est plus celui
+  d'IAnalyze 5.0.1 "à une ligne près". Ce qui doit rester identique,
+  c'est le prompt rendu.
+- Garde-fou : 18 collectes (réponses pleines, vides, avec niveau ; avec
+  ou sans explorateur ; zip ou prompt seul ; lichess ou masters),
+  159 fichiers comparés octet par octet avant et après, horodatages
+  neutralisés : identiques. Outil : `lot16/snap.py` du scratchpad.
+- Un test fige les conditions connues sur celles que les modèles
+  emploient : une condition inutile ne reviendra pas sans bruit.
+- Pas de relecture intermédiaire : un audit final, code et doc, à
+  l'effort "Extra" (xhigh) demandé par l'utilisateur, passera avant la
+  release.
+- Version visée ensuite : 1.0.0, choix délégué par l'utilisateur
+  (production, code mûr, note de release qui présente l'ensemble ;
+  semver.org relu le 29 novembre 2026 : "If your software is being used
+  in production, it should probably already be 1.0.0"). TECHNICAL dira
+  ce que la version garantit. En fin de conversation : un prompt pour
+  reporter dans IAnalyze ce qui a été trouvé ici.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
@@ -688,8 +728,10 @@ prends les meilleures décisions"), relu par un relecteur indépendant.
 - Chaque ajout de comportement s'accompagne d'un test dans `tests/`.
 - La documentation (README, docs/) est le dernier lot, une fois tout
   fonctionnel. Le CHANGELOG et CLAUDE.md suivent chaque lot.
-- Les modèles de prompt sont ceux d'IAnalyze 5.0.1, à une ligne près :
-  "Prompt produced by ianalyze-web v{{VERSION}}". summary.md garde les
+- Les modèles de prompt viennent d'IAnalyze 5.0.1. Depuis le lot 16 le
+  fichier complet a perdu sa branche morte (collecte sans réponses) :
+  c'est le prompt rendu qui doit rester celui d'IAnalyze, à la ligne
+  "Prompt produced by ianalyze-web v{{VERSION}}" près. summary.md garde les
   noms d'options d'IAnalyze (`--min-moves`, `--exhaustive`) : le prompt
   décrit ce fichier, les deux ne doivent pas diverger.
 

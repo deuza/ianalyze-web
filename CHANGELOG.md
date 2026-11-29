@@ -9,8 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The README names Ubuntu 24.04 next to Debian 13: the application was
+  tried there too.
 - `deploy/INSTALL.md` shows, under each check of its step 9, what the
   command must print.
+
+### Removed
+
+- Code that nothing used, most of it inherited from the command line of
+  IAnalyze: what was specific to macOS, four conditions of the prompt
+  templates that no template tested or that were always true, with the
+  branch of the full template for a collection without the answers of
+  the player, and defaults and branches that no caller reached. What a
+  collection writes does not change by a byte.
 
 ## [0.1.2] - 2026-11-29
 

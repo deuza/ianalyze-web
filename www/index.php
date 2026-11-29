@@ -57,7 +57,6 @@ header('X-Content-Type-Options: nosniff');
 <!-- First view: the form                                                -->
 <!-- ------------------------------------------------------------------ -->
 <form id="form" class="container" action="submit.php" method="post" novalidate
-      data-answer-max="<?= IAW_ANSWER_MAX ?>"
       data-pgn-max="<?= IAW_PGN_BYTES_MAX ?>">
 
     <div class="card panel panel-wide">

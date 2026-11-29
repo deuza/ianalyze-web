@@ -564,7 +564,6 @@ class Page(FrontCase):
 
     def test_page_carries_the_bounds_of_the_front(self) -> None:
         page = self.call("/index.php")[2].decode("utf-8")
-        self.assertIn('data-answer-max="255"', page)
         self.assertIn('data-pgn-max="200000"', page)
 
     def test_link_to_claude_leaks_nothing(self) -> None:

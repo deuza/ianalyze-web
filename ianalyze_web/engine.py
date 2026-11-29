@@ -7,7 +7,6 @@ import os
 import pathlib
 import re
 import shutil
-import sys
 import time
 
 import chess
@@ -17,14 +16,8 @@ import chess.pgn
 from .progress import log, step
 from .text import is_regular_file, write_text
 
-#: True on macOS. The installation commands suggested in the messages
-#: and the location of the engine depend on it.
-IS_MACOS = sys.platform == "darwin"
-
 #: Installation command of the engine, repeated in the error message.
-STOCKFISH_PACKAGE_CMD = (
-    "brew install stockfish" if IS_MACOS else "apt install stockfish"
-)
+STOCKFISH_PACKAGE_CMD = "apt install stockfish"
 
 #: On a game that contains a null move, python-chess writes at each
 #: following position "Not transmitting history with null moves to UCI
@@ -55,22 +48,15 @@ MATE_LOSS_THRESHOLD = 10000
 #: value_for_side turns a mate in n moves into 100000 - n.
 MATE_THRESHOLD = 90000
 
-#: Default engine: the binary found in the PATH, on Debian as on macOS,
-#: so that an engine built by hand, in /usr/local/bin for example, is
-#: found the same way on both. Failing that, the location of the
-#: package: /usr/games on Debian, which the PATH of root does not hold
-#: (/etc/profile of the base-files package gives /usr/games to the
-#: other accounts only), and that of Homebrew for Apple Silicon on macOS.
-DEFAULT_STOCKFISH = shutil.which("stockfish") or (
-    "/opt/homebrew/bin/stockfish" if IS_MACOS else "/usr/games/stockfish"
-)
+#: Default engine: the binary found in the PATH, so that an engine built
+#: by hand, in /usr/local/bin for example, is found. Failing that, the
+#: location of the package: /usr/games on Debian, which the PATH of root
+#: does not hold (/etc/profile of the base-files package gives
+#: /usr/games to the other accounts only).
+DEFAULT_STOCKFISH = shutil.which("stockfish") or "/usr/games/stockfish"
 
 #: Hint for installing the engine, repeated in the error message.
-STOCKFISH_HINT = (
-    STOCKFISH_PACKAGE_CMD
-    if IS_MACOS
-    else STOCKFISH_PACKAGE_CMD + ", in /usr/games"
-)
+STOCKFISH_HINT = STOCKFISH_PACKAGE_CMD + ", in /usr/games"
 
 #: Largest search depth accepted. Beyond it, a single position would keep
 #: the engine busy for hours, without adding anything to the analysis of

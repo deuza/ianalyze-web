@@ -422,7 +422,9 @@ def _collect_game(
         }
     explorer_summary = None
     rate_limited = False
-    if token is not None:
+    # The token and the catalog are read together, above: one is never
+    # there without the other.
+    if token is not None and catalog is not None:
         log("Explorer: database %s, %s" % (database["label"], database["url"]))
         client = Explorer(
             token, config.pause, config.timeout, database["url"], filters
@@ -520,17 +522,10 @@ def _collect_game(
     evaluated = len(stockfish_summary["results"])
     weak = player_weak_moves(stockfish_summary["results"], player_side)
     conditions = {
-        # Always true since version 4.0.0 of IAnalyze, kept for the
-        # templates that use it.
-        "STOCKFISH": True,
         "EXPLORER": explorer_summary is not None,
         "LICHESS_DATABASE": config.database == "lichess",
-        "MASTERS_DATABASE": config.database == "masters",
-        # The answers always come with the request.
-        "ANSWERS": True,
         "SIDE_KNOWN": player_side is not None,
         "USERNAME_KNOWN": bool(answers.usernames),
-        "RATING_DECLARED": bool(answers.rating),
         "RESULT_CONTRADICTED": bool(alert),
         "INSTRUCTIONS_GIVEN": bool(specified),
         "OPENING_KNOWN": bool(opening),

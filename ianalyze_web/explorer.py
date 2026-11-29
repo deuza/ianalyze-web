@@ -113,7 +113,7 @@ def read_token(path: str) -> str:
     try:
         mode = p.stat().st_mode
         raw = p.read_bytes()
-    except (OSError, UnicodeDecodeError) as err:
+    except OSError as err:
         raise SystemExit("Cannot read the token in %s: %s" % (p, err)) from err
 
     # Same decoding as for the PGN: a file saved by a Windows editor, with a
@@ -187,7 +187,7 @@ class Explorer:
         token: str,
         pause: float,
         timeout: int,
-        url: str = EXPLORER_URL,
+        url: str,
         filters: dict[str, str] | None = None,
     ):
         self.token = token
@@ -324,8 +324,8 @@ def collect_explorer(
     min_frequency: float,
     max_plies: int,
     exhaustive: bool,
-    catalog: Catalog | None = None,
-    min_plies: int = 0,
+    catalog: Catalog,
+    min_plies: int,
 ) -> dict:
     """
     Walks through the game and queries the explorer position by position.
@@ -552,8 +552,8 @@ def collect_explorer(
         # Position reached after the move: does it belong to a line of the
         # catalog, and does it carry a name? Both keys always exist, so
         # that the summary does not have to test for their presence.
-        line["known"] = catalog is not None and catalog.known(board)
-        line["opening"] = catalog.name(board) if catalog is not None else None
+        line["known"] = catalog.known(board)
+        line["opening"] = catalog.name(board)
 
         # Leaving theory: a rare move that leaves the catalog. The move
         # responsible does appear in the table, it is the querying that
@@ -574,7 +574,7 @@ def collect_explorer(
                         played_san,
                         frequency,
                         min_frequency,
-                        ", outside the catalog" if catalog is not None else "",
+                        ", outside the catalog",
                     )
                 )
                 log("Explorer: %s." % stop)
@@ -592,5 +592,5 @@ def collect_explorer(
         "min_frequency": min_frequency,
         "exhaustive": exhaustive,
         "min_plies": min_plies,
-        "catalog": dict(catalog.meta) if catalog is not None else None,
+        "catalog": dict(catalog.meta),
     }

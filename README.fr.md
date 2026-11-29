@@ -128,7 +128,7 @@ Ce que le serveur web écrit lui-même dans son journal d'accès, une adresse et
 
 ## 4. Installation
 
-Pour un serveur Debian 13 (Trixie) qui fait déjà tourner Apache, ou nginx, avec php-fpm. Les étapes, une commande à la fois, sont dans [deploy/INSTALL.fr.md](deploy/INSTALL.fr.md) ; la page est ensuite servie sous `/ianalyze/`. [deploy/uninstall.sh](deploy/uninstall.sh) les défait.
+Pour un serveur Debian 13 (Trixie) qui fait déjà tourner Apache, ou nginx, avec php-fpm. Elle a aussi été essayée sur Ubuntu 24.04, où toute sa suite de tests passe ; rien d'autre n'est visé. Les étapes, une commande à la fois, sont dans [deploy/INSTALL.fr.md](deploy/INSTALL.fr.md) ; la page est ensuite servie sous `/ianalyze/`. [deploy/uninstall.sh](deploy/uninstall.sh) les défait.
 
 Ce qu'il faut :
 

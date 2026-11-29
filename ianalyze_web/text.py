@@ -234,34 +234,22 @@ def decode_bytes(raw: bytes) -> tuple[str, str, list[str]]:
     return text, encoding, remarks
 
 
-def read_text_file(
-    path: pathlib.Path, role: str
-) -> tuple[str, str, list[str]]:
+def read_text(path: pathlib.Path, role: str) -> str:
     """
     Reads a text file whatever its encoding, and reports what departs from
     UTF-8 with a "Warning" line in the log.
 
-    Returns the text, the encoding chosen and the remarks, like
-    decode_bytes. Only an error accessing the file stops the script.
+    Returns the text, decoded like decode_bytes does. Only an error
+    accessing the file stops the script.
     """
     try:
         raw = path.read_bytes()
     except OSError as err:
         raise SystemExit("Cannot read (%s): %s" % (role, err)) from err
-    text, encoding, remarks = decode_bytes(raw)
+    text, _encoding, remarks = decode_bytes(raw)
     for remark in remarks:
         log("Warning, %s: %s." % (role, remark))
-    return text, encoding, remarks
-
-
-def read_text(path: pathlib.Path, role: str) -> str:
-    """
-    Reads a text file, with a clear message on failure.
-
-    The encoding is detected by read_text_file; this short form is
-    used when only the text matters, for the instructions for example.
-    """
-    return read_text_file(path, role)[0]
+    return text
 
 
 def write_text(path: pathlib.Path, text: str) -> None:
