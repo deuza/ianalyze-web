@@ -39,7 +39,7 @@ from .explorer import (
     LICHESS_RATINGS,
     LICHESS_SPEEDS,
 )
-from .text import decode_bytes, mask_home
+from .text import decode_bytes, file_name
 
 #: Default location of the settings file.
 DEFAULT_CONFIG = "/etc/ianalyze-web/ianalyze-web.ini"
@@ -47,7 +47,11 @@ DEFAULT_CONFIG = "/etc/ianalyze-web/ianalyze-web.ini"
 
 @dataclasses.dataclass
 class Config:
-    """Settings of a collection, with the defaults of IAnalyze 5.0.1."""
+    """
+    Settings of the server. Those of a collection carry the defaults of
+    IAnalyze 5.0.1; the limits and the timers of the worker are of this
+    application.
+    """
 
     # -- [engine] ---------------------------------------------------------
     #: Engine binary.
@@ -125,15 +129,15 @@ class Config:
     def collection_parameters(self) -> dict:
         """
         The settings as collection.json records them: the names of the
-        options of IAnalyze, the paths under a home folder written with
-        "~", the token file by its path only.
+        options of IAnalyze, and of each path of the server its last
+        component only.
         """
         return {
             "database": self.database,
             "speeds": self.speeds,
             "ratings": self.ratings,
-            "token_file": mask_home(self.token_file),
-            "catalog": mask_home(self.catalog),
+            "token_file": file_name(self.token_file),
+            "catalog": file_name(self.catalog),
             "min_games": self.min_games,
             "min_frequency": self.min_frequency,
             "exhaustive": self.exhaustive,
@@ -146,7 +150,7 @@ class Config:
             "multipv": self.multipv,
             "threads": self.threads,
             "hash": self.hash,
-            "stockfish": mask_home(self.stockfish),
+            "stockfish": file_name(self.stockfish),
             "pv_length": self.pv_length,
             "timeout": self.timeout,
         }

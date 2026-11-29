@@ -15,7 +15,7 @@ téléchargement, ni si le joueur est parti sans attendre.
 Fichiers : `ianalyze_web/` (le paquet Python), `ianalyze_web/templates/`
 (les deux modèles de prompt), `www/` (le front PHP, seul dossier servi),
 `deploy/` (conf Apache et nginx, unité systemd, conf d'exemple,
-INSTALL.md), `docs/` (TECHNICAL.md, images/), README.md,
+INSTALL.md, uninstall.sh), `docs/` (TECHNICAL.md, images/), README.md,
 `tests/` (la suite, unittest), CHANGELOG.md,
 pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
 
@@ -70,9 +70,9 @@ Tout répond en JSON sans cache, sauf le zip.
 | Fichier | Méthode | Rôle |
 |---|---|---|
 | `submit.php` | POST | dépôt : 202 `queued` + `id`, 503 `busy` ou `unavailable`, 400 |
-| `status.php` | GET `id` | état, battement, texte du prompt à `done` ; 404 `unknown` |
+| `status.php` | GET `id`, `back=1` | état, battement, texte du prompt à `done` ; 404 `unknown` |
 | `download.php` | GET `id` | le zip ; n'efface rien |
-| `release.php` | POST `id` | accusé : le worker efface ; pendant l'analyse : la page s'en va |
+| `release.php` | POST `id`, `leaving=1` | sans `leaving` : la page tient le résultat (409 si l'analyse tourne) ; avec : la page s'en va |
 | `lib/exchange.php` | - | fonctions `iaw_*`, verrouillées par `IAW_ENTRY` |
 | `index.php` | GET | la page : formulaire, attente, résultat |
 | `app.js`, `style.css` | - | comportement et style, sans cadriciel ni jQuery |
@@ -142,7 +142,7 @@ Tout répond en JSON sans cache, sauf le zip.
   être envoyé : python-chess fait foi.
 - Bouton "Or open a PGN file" (lot 6e, demande de l'utilisateur) : pas
   un envoi de fichier. Le champ n'a pas d'attribut `name`, le navigateur
-  lit le fichier (UTF-8 strict, sinon Windows-1252, BOM retiré) et
+  lit le fichier (UTF-8 strict, sinon Windows-1252, UTF-16 sur BOM) et
   remplit la zone ; le serveur reçoit le même champ `pgn` qu'avant, donc
   aucune surface nouvelle : ni `$_FILES`, ni multipart. Ce n'est pas
   chess.js qui protège, c'est le serveur.
@@ -560,6 +560,98 @@ mort et restent.
   ce que la version garantit. En fin de conversation : un prompt pour
   reporter dans IAnalyze ce qui a été trouvé ici.
 
+## Audit final avant la 1.0.0 (29 novembre 2026, lot 17)
+
+Trois relecteurs indépendants à l'effort "Extra" (xhigh), demandé par
+l'utilisateur : Python et déploiement, front web, documentation. Aucun
+constat grave, aucun bloquant ; deux moyens. Constats rejoués avant
+correction. Le lot 16 n'a rien retiré d'atteignable (8192 rendus des
+modèles comparés par le relecteur).
+
+Corrigé au lot 17 :
+
+- **Départ et résultat tenu, deux intentions.** `release.php` avec
+  `leaving=1` (le `sendBeacon` de `pagehide`) pose `gone` quel que soit
+  l'état ; sans, il pose `done`, et répond 409 si l'analyse tourne. Avant,
+  un seul appel départagé par l'état : une page rechargée juste après la
+  fin, sans le savoir, posait `done` et perdait son résultat (reproduit
+  par le relecteur, 5 fois sur 5 avec 150 ms de latence). Le worker
+  traite `gone` aussi pour un résultat en attente (`_collect_results`) :
+  un onglet fermé juste avant ou juste après la fin n'attend plus
+  `result_ttl`. Plus de contrôle "même site" sur `release.php` :
+  l'identifiant est la clé.
+- **Lichess martelé.** Le téléchargement d'une partie par son adresse
+  n'avait ni pause ni mémoire du 429. `source.RATE_LIMIT_SEEN` (déplacé
+  d'explorer.py) est levé aussi par l'export ; l'issue `refused` porte
+  `rate_limited` ; pendant le repos le worker refuse aussitôt une source
+  (`REFUSAL_RESTING`) et espace deux téléchargements de `pause` secondes
+  (`REFUSAL_TOO_SOON`, `next_download`).
+- Archive sans chemin du serveur : `text.file_name` remplace
+  `mask_home` (retirée) dans `collection.json` et `summary.md`. Le
+  vérificateur d'IAnalyze ne lit pas ces clés (vérifié par grep).
+- `summary.md` dit "left alone after an HTTP 429 of Lichess" pendant le
+  repos (`collect(resting=...)`).
+- Journal : notes du worker avec `err.strerror`, sans chemin ; un état
+  impossible à écrire purge l'analyse ; le journal `chess.engine` de
+  python-chess est coupé (`CRITICAL`).
+- Nom de l'adversaire écrit aussi quand le camp vient des balises ; la
+  page ne demande les noms qu'une fois le camp connu.
+- Page : délais sur le dépôt (60 s) et le sondage (30 s) par `limited()`,
+  progression en coups, textes exacts quand l'archive n'a pas pu être
+  prise, espion dans le `<h1>` (demande de l'utilisateur ; le `<title>`
+  reste "IAnalyze").
+- Unité : `StartLimitIntervalSec=60`, `StartLimitBurst=5`. Non essayé
+  sous systemd ici : à valider par l'utilisateur.
+- Conf Apache : `Header unset X-Content-Type-Options` retirée, sans
+  effet (relecteur, Apache 2.4.58 + php-fpm : `Header always set`
+  remplace l'en-tête de PHP).
+- Restes de code mort retirés : fermetures du tube dans le worker,
+  défauts restants de `summary.py`, textes des questions du terminal
+  (`CONTEXT_QUESTIONS`), codes de retour en double (un seul endroit :
+  worker.py), `RUNNER` en double dans les tests.
+- Tests : constantes partagées PHP/Python (`TwoSides`), faux export
+  Lichess (`FakeExport`), scénarios navigateur `ended` et `silent`,
+  tests fragiles sur machine lente corrigés.
+- Doc : une vingtaine de corrections, dont "rien ne reste" (le cas des
+  15 minutes), l'installation sans jeton, HTTP/2 à l'étape 9, la mise à
+  jour sous nginx et de l'unité, `exchange_dir` qui ne se change pas
+  seul, le proxy qui cache l'adresse.
+
+Connu, laissé tel quel :
+
+- Garde-fous sur des données venues de l'extérieur (moteur, HTTP,
+  fichiers) que le relecteur dit inatteignables : gardés exprès.
+- `www/lib/.htaccess` : sans effet sous nos confs, gardé comme filet
+  pour qui servirait `www/` autrement ; `is_string()` sur `$_SERVER`.
+- Tests absents, joués à la main par le relecteur sans défaut trouvé :
+  coup nul, scores de mat, seuils de l'explorateur, base masters,
+  `install-catalog`, encodages rares.
+- Dossiers d'échange retirés sous un worker en marche : il ne les
+  recrée pas et ne sert plus rien jusqu'au redémarrage.
+- Firefox et Safari non rejoués par moi pour ce lot ; nginx 1.26 et
+  Apache de Trixie non plus.
+- Relecture indépendante du lot (effort Extra) : aucun défaut de code,
+  22 mutations tuées par les nouveaux tests, 30 000 entrelacements
+  tirés au hasard sans violation, 1 479 dépôts d'une adresse en 25 s :
+  13 requêtes au faux export. Corrigé d'après elle : le scénario
+  `ended` passait 5 fois sur 8 avec le défaut remis (retour plus rapide
+  qu'une ronde du worker sur une seule machine), d'où 500 ms de retard
+  sur `status.php` ; scénario `leaving` ajouté (onglet fermé pendant la
+  prise de l'archive) ; quatre formulations.
+- Accepté, dit dans TECHNICAL : pour un résultat en attente, la page ne
+  sonde plus, seule `back` annule un départ ; un rechargement dont le
+  départ arrive après le retour perd l'archive si la page ne l'a pas
+  prise en `leave_grace` secondes (lien de repli, archive lente).
+- Accepté aussi : dépôt pris par le serveur dont la réponse se perd
+  (emplacement tenu 180 s) ; page muette dès le départ dont l'analyse
+  finit (résultat gardé `result_ttl`) ; `pause` n'espace que les
+  téléchargements, pas les requêtes à l'explorateur de parties
+  successives (2,4 s par collecte d'un coup avec le vrai Stockfish).
+- Scénario `closing` contre une installation aux délais par défaut : il
+  échoue, il est réglé pour `leave_grace = 2`.
+- Reportés au lot de version 1.0.0 : la section "ce que la version
+  garantit" et la description de l'archive dans TECHNICAL.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
@@ -594,8 +686,10 @@ mort et restent.
 - Entre le dépôt et la première ronde du worker (0,25 s), `jobs/<id>`
   n'existe pas encore : PHP répond "en attente" si `request.json` porte
   cet identifiant.
-- L'IP ne reste qu'en mémoire du worker. Une nouvelle demande de la même
-  IP efface son résultat encore en attente.
+- L'IP est dans la demande tant qu'elle est servie (en mémoire, /run),
+  puis en mémoire du worker tant que le résultat attend. Une nouvelle
+  demande de la même IP efface son résultat encore en attente : le front
+  doit donc voir la vraie adresse (pas de proxy qui la cache).
 - Droits, posés par l'unité du lot 5 : utilisateur système
   `ianalyze-web` (sans home, nologin) et groupe du même nom, que
   `www-data` rejoint. Base 0750, `incoming/` 2770 (seul endroit où PHP
@@ -705,8 +799,8 @@ mort et restent.
 - CLAUDE.md est le fichier de Claude : il le tient à jour lui-même, à
   chaque lot qui change ce qu'il décrit.
 - CHANGELOG.md : <https://keepachangelog.com/en/1.1.0/>, en anglais.
-- Versions : <https://semver.org/>. Le code porte 0.1.0 et n'en bouge pas
-  pendant le travail sur dev : tout s'accumule sous Unreleased. Un seul
+- Versions : <https://semver.org/>. Le code porte la version publiée et
+  n'en bouge pas pendant le travail sur dev : tout s'accumule sous Unreleased. Un seul
   bump, à la fusion dans main, annoncé avec sa raison avant d'être
   appliqué. Tant qu'on est en 0.y.z, une rupture ne fait pas monter le
   majeur. La version figure dans `__init__.py`, d'où dérive le
@@ -767,8 +861,11 @@ Remarques connues et acceptées :
   commande fixe, sans shell).
 - vulture : `redirect_request`, méthode d'urllib redéfinie ; les champs
   `scope`, `goal` et `comments` d'Answers, lus par getattr.
-- phpcs : PSR1.Files.SideEffects sur les cinq fichiers PHP, des scripts
-  d'entrée qui définissent `IAW_ENTRY` puis agissent, comme Staunton.
+- phpcs : PSR1.Files.SideEffects sur les six fichiers PHP (les cinq
+  scripts d'entrée, qui définissent `IAW_ENTRY` puis agissent, comme
+  Staunton, et `lib/exchange.php`, qui se verrouille avant de définir
+  ses fonctions) ; une ligne de 128 caractères dans le pied de page
+  d'`index.php` (un lien et ses attributs).
 - phpstan : pas lancé au lot 3, l'installation par composer a échoué
   dans le bac à sable.
 - codespell : "inexistant" (nom de fichier cité en exemple) et "nd"

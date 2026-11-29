@@ -70,6 +70,11 @@ The token file belongs to the worker, and holds the token alone, without
 only, on <https://lichess.org/account/oauth/token>, once logged in to
 Lichess.
 
+Without a token, leave the file empty and set `enabled = no` under
+`[explorer]` in the settings: the analysis is done without the opening
+statistics, and step 5 is not needed. With `enabled = yes` and an empty
+file, every analysis fails.
+
 ```bash
 install -o ianalyze-web -g ianalyze-web -m 600 /dev/null /etc/ianalyze-web/lichess_token
 ```
@@ -84,9 +89,9 @@ cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
 
 ## 5. The catalog of openings
 
-It downloads five files from the repository of Lichess on GitHub and
-writes `/var/lib/ianalyze-web/catalog.tsv`. Run it again to update the
-catalog.
+The command downloads five files from the repository of Lichess on
+GitHub and writes `/var/lib/ianalyze-web/catalog.tsv`. Run it again to
+update the catalog.
 
 ```bash
 cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
@@ -152,7 +157,8 @@ block, to be adapted: on a server that already has its own, move the
 locations into the existing `server` block. The user that joins the
 group in step 6 is the one of the php-fpm pool, `www-data` on Debian,
 not the one of nginx if they differ: only PHP enters the exchange
-directory.
+directory. This configuration was tried on nginx 1.24.0 with php-fpm
+8.3, not on the nginx of Debian 13.
 
 ```bash
 cp /opt/ianalyze-web/app/deploy/nginx/ianalyze-web.conf /etc/nginx/sites-available/
@@ -182,9 +188,10 @@ HTTP/1.1 200 OK
 Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-The first line reads `HTTP/2 200` on a server that speaks HTTP/2, and a
-server that sets a content security policy of its own elsewhere shows a
-second `Content-Security-Policy` line: ours is the one above.
+On a server that speaks HTTP/2, the first line reads `HTTP/2 200` and
+the name of the header comes in lowercase, `content-security-policy:`.
+A server that sets a content security policy of its own elsewhere shows
+a second such line: ours is the one above.
 
 The PHP includes are refused:
 
@@ -215,15 +222,20 @@ cd /opt/ianalyze-web/app && git pull && systemctl restart ianalyze-web
 ```
 
 Restarting the worker stops the analysis under way and erases
-everything it holds. After a change of
+everything it holds. `git pull` does not touch what the installation
+copied out of the repository: after a change of
 `deploy/apache2/ianalyze-web.conf`, copy it again and reload Apache, as
-in step 8.
+in step 8; under nginx, carry the change over to your own file and
+reload nginx; after a change of `deploy/systemd/ianalyze-web.service`,
+copy it again and run `systemctl daemon-reload` before the restart, as
+in step 7. The CHANGELOG says when a version asks for it.
 
 ## Uninstalling
 
 [uninstall.sh](uninstall.sh) undoes the steps above, the worker first
 and its user last: the service and its unit, the configuration of the
-web server, the group that `www-data` joined, `/opt/ianalyze-web`,
+web server, the membership of `www-data` in the group of the worker,
+`/opt/ianalyze-web`,
 `/var/lib/ianalyze-web`, `/run/ianalyze-web`, then the user of the
 worker. It shows what it is about to do and asks before doing it.
 First, to see without touching anything:
@@ -243,7 +255,10 @@ What it leaves, on purpose:
 
 - `/etc/ianalyze-web`, the settings and the Lichess token, handed over
   to root alone. `--purge` removes it too, but not the token, which is
-  moved to `/root/ianalyze-web.lichess_token`, for root alone;
+  moved to `/root/ianalyze-web.lichess_token`, for root alone, or to
+  that name followed by the date when a token is already there. Kept,
+  the directory is not kept for a new installation: its step 4 writes
+  the settings again and empties the token file;
 - under nginx, the file in `sites-available`, which you adapted or
   merged into a server block of yours: only its link in `sites-enabled`
   is removed;
@@ -251,9 +266,9 @@ What it leaves, on purpose:
   serve something else;
 - the token itself, which is revoked on lichess.org.
 
-`--yes` skips the question. If the worker runs under something else than
-systemd, stop it first: the script refuses to remove anything under a
-worker that still runs.
+`--yes` skips the question. If the worker runs under anything other
+than systemd, stop it first: the script stops before it removes the
+application while a worker still runs.
 
 A new installation takes back the token that `--purge` put aside, at
 step 4, in place of the editor: the file keeps the owner and the mode

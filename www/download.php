@@ -28,7 +28,9 @@ if ($path === null || is_link($path) || !is_file($path)) {
     iaw_json(404, ['status' => 'unknown']);
 }
 
-$size = filesize($path);
+// The worker may erase the analysis between the two calls: no warning,
+// which would write the path, hence the identifier, in the log of PHP.
+$size = @filesize($path);
 $file = @fopen($path, 'rb');
 if ($size === false || $file === false) {
     iaw_json(404, ['status' => 'unknown']);

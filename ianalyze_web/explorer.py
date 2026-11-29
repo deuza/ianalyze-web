@@ -4,7 +4,6 @@ import http.client
 import json
 import os
 import pathlib
-import threading
 import time
 import urllib.error
 import urllib.parse
@@ -17,12 +16,8 @@ import chess.pgn
 from . import USER_AGENT
 from .catalog import Catalog
 from .progress import log, step
+from .source import RATE_LIMIT_SEEN
 from .text import decode_bytes, is_regular_file, redact, write_text
-
-#: Set at the first HTTP 429 of the process. A collection that then fails
-#: or is stopped has no result to carry the news: the command line reads
-#: this flag to tell the worker all the same.
-RATE_LIMIT_SEEN = threading.Event()
 
 #: Explorer host. The old name explorer.lichess.ovh no longer answers.
 EXPLORER_URL = "https://explorer.lichess.org/masters"
@@ -175,8 +170,7 @@ class Explorer:
     header, never in the URL, so that it appears neither in the logs of
     the server nor in a process table.
 
-    `url` names the endpoint queried, the masters database by default so
-    that the existing calls keep their behavior. `filters` contains the
+    `url` names the endpoint queried. `filters` contains the
     parameters specific to the Lichess database (variant, speeds, rating
     bands, start date); it stays empty for the masters database, which
     does not know them.
@@ -351,8 +345,8 @@ def collect_explorer(
     staying active. Beyond that, the stop resumes at the first move that
     leaves. The first exit is recorded in every case, window included.
 
-    Without a catalog and without a window, the behavior is the original
-    one: any rare move leaves theory and stops the collection.
+    Without a window, `min_plies` at 0, the first rare move that leaves
+    the catalog stops the collection.
 
     With `exhaustive`, only the first criterion and the ply cap
     apply: the querying goes as deep as the database answers.
@@ -568,13 +562,12 @@ def collect_explorer(
             if not exhaustive and index + 1 > min_plies:
                 stop = (
                     "exit from theory at ply %d: %s played at "
-                    "%.1f %%, threshold %.1f %%%s"
+                    "%.1f %%, threshold %.1f %%, outside the catalog"
                     % (
                         index + 1,
                         played_san,
                         frequency,
                         min_frequency,
-                        ", outside the catalog",
                     )
                 )
                 log("Explorer: %s." % stop)

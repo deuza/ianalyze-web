@@ -5,8 +5,8 @@ import re
 
 from .text import is_regular_file, read_text
 
-#: Template of the analysis prompt, looked up next to the script, and
-#: suffix of the prompt written next to the archive.
+#: Template of the analysis prompt, in templates/, and suffix of the
+#: prompt written next to the archive.
 PROMPT_TEMPLATE = "prompt-template.txt"
 PROMPT_SUFFIX = ".prompt.txt"
 

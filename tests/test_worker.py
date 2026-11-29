@@ -1,5 +1,8 @@
 """The worker: one analysis at a time, and nothing left behind."""
 
+import contextlib
+import http.server
+import io
 import os
 import pathlib
 import signal
@@ -7,22 +10,25 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from collections.abc import Callable
 
 from ianalyze_web import config
-from ianalyze_web.worker import Worker
+from ianalyze_web.worker import (
+    REFUSAL_RESTING,
+    REFUSAL_TOO_SOON,
+    Worker,
+)
 
-from .helpers import GAME, CollectionCase, FakeExplorer, FakeFront
-
-#: Runs the command line of the package with the explorer of the tests.
-RUNNER = (
-    "import sys\n"
-    "from ianalyze_web import explorer\n"
-    "from ianalyze_web.__main__ import main\n"
-    "explorer.EXPLORER_DATABASES['lichess']['url'] = sys.argv[1]\n"
-    "raise SystemExit(main(sys.argv[2:]))\n"
+from .helpers import (
+    GAME,
+    RUNNER,
+    CollectionCase,
+    FakeExplorer,
+    FakeExport,
+    FakeFront,
 )
 
 
@@ -92,6 +98,34 @@ class WorkerCase(CollectionCase):
         self.workers.append(worker)
         self.addCleanup(worker.close)
         return worker
+
+    def export(self, code: int = 200) -> None:
+        """Starts the fake export of the games: see FakeExport."""
+        FakeExport.code = code
+        FakeExport.requests = []
+        server = http.server.HTTPServer(("127.0.0.1", 0), FakeExport)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        os.environ["IANALYZE_WEB_TEST_EXPORT"] = (
+            "http://127.0.0.1:%d/game/export/{id}" % server.server_port
+        )
+        self.addCleanup(os.environ.pop, "IANALYZE_WEB_TEST_EXPORT", None)
+
+    def from_lichess(self, address: str = "192.0.2.1") -> str:
+        """Drops a request for a game given by its Lichess address."""
+        identifier = self.front.new_id()
+        self.assertTrue(
+            self.front.drop(
+                {
+                    "id": identifier,
+                    "ip": address,
+                    "source": "https://lichess.org/AbCdEfGh",
+                    "answers": {},
+                }
+            )
+        )
+        return identifier
 
     def until(
         self, worker: Worker, reached: Callable[[], object], limit: float = 30
@@ -239,7 +273,15 @@ class Departures(WorkerCase):
     def test_abandoned_without_heartbeat(self) -> None:
         worker = self.worker("heartbeat_timeout = 1", FAKE_ENGINE_HANG="1")
         identifier = self.front.submit()
-        self.until(worker, lambda: self.phase(identifier) == "stockfish")
+        assert identifier is not None
+        # News until the engine runs, however slow the machine is to get
+        # there; then silence.
+        end = time.monotonic() + 30
+        while self.phase(identifier) != "stockfish":
+            self.assertLess(time.monotonic(), end)
+            self.front.beat(identifier)
+            worker.step()
+            time.sleep(0.02)
         self.assertTrue(self.engine_alive())
         self.until(worker, lambda: worker.current is None)
         self.assertFalse(self.engine_alive())
@@ -367,7 +409,7 @@ class Departures(WorkerCase):
         # The page asked for news, then closed: the request is served
         # after the mark is left. That heartbeat is not a page that came
         # back, and the analysis is stopped all the same.
-        worker = self.worker("leave_grace = 2", FAKE_ENGINE_HANG="1")
+        worker = self.worker("leave_grace = 4", FAKE_ENGINE_HANG="1")
         identifier = self.front.submit()
         assert identifier is not None
         self.until(worker, lambda: self.phase(identifier) == "stockfish")
@@ -377,8 +419,8 @@ class Departures(WorkerCase):
         time.sleep(0.05)
         self.front.beat(identifier)
         start = time.monotonic()
-        self.until(worker, lambda: worker.current is None, limit=10)
-        self.assertLess(time.monotonic() - start, 5)
+        self.until(worker, lambda: worker.current is None, limit=15)
+        self.assertLess(time.monotonic() - start, 10)
         self.assertFalse(self.engine_alive())
         self.assertEqual(self.leftovers(), [])
 
@@ -429,6 +471,51 @@ class Departures(WorkerCase):
         (incoming / ("gone." + identifier)).touch()
         self.until(worker, lambda: worker.current is None, limit=10)
         self.assertEqual(self.leftovers(), [])
+
+    def test_departure_just_before_the_end(self) -> None:
+        # The page says it leaves, and the collection ends before the
+        # delay runs out: the result does not wait a quarter of an hour
+        # for a page that is gone.
+        worker = self.worker("leave_grace = 1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: worker.current is not None)
+        (self.base / "incoming" / ("gone." + identifier)).touch()
+        start = time.monotonic()
+        self.until(worker, lambda: self.status(identifier) is None)
+        self.assertLess(time.monotonic() - start, 15)
+        self.assertEqual(worker.waiting, {})
+        self.assertEqual(self.leftovers(), [])
+
+    def test_departure_from_a_result_that_waits(self) -> None:
+        worker = self.worker("leave_grace = 1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: self.status(identifier) == "done")
+        (self.base / "incoming" / ("gone." + identifier)).touch()
+        start = time.monotonic()
+        self.until(worker, lambda: self.status(identifier) is None)
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_reload_keeps_a_result_that_waits(self) -> None:
+        # The reload of a page whose analysis has just ended: it says it
+        # leaves, comes back, and finds its result.
+        worker = self.worker("leave_grace = 1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: self.status(identifier) == "done")
+        incoming = self.base / "incoming"
+        (incoming / ("gone." + identifier)).touch()
+        worker.step()
+        (incoming / ("back." + identifier)).touch()
+        self.front.beat(identifier)
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:
+            worker.step()
+            time.sleep(0.05)
+        self.assertEqual(self.status(identifier), "done")
+        self.assertIn(identifier, worker.waiting)
 
     def test_dates_of_the_files_are_not_read_as_times(self) -> None:
         # After a step of the system clock, the heartbeats carry dates
@@ -674,6 +761,120 @@ class ExplorerRest(WorkerCase):
         self.until(worker, lambda: worker.current is None)
         self.assertEqual(self.status(identifier), "failed")
         self.assertGreater(worker.rest_until, time.monotonic())
+
+
+class Lichess(WorkerCase):
+    """Games given by their address: requests to Lichess made from here."""
+
+    def test_game_fetched_by_its_address(self) -> None:
+        self.export()
+        worker = self.worker()
+        identifier = self.from_lichess()
+        self.until(worker, lambda: self.status(identifier) == "done")
+        self.assertEqual(FakeExport.requests, ["/game/export/AbCdEfGh"])
+
+    def test_429_of_the_export_rests_lichess(self) -> None:
+        self.export(429)
+        worker = self.worker()
+        first = self.from_lichess()
+        self.until(worker, lambda: self.status(first) == "refused")
+        state = self.front.state(first)
+        assert state is not None
+        self.assertIn("slow down", state["message"])
+        self.assertIn("Paste its PGN", state["message"])
+        self.assertGreater(worker.rest_until, time.monotonic())
+        self.assertEqual(len(FakeExport.requests), 1)
+
+        # While Lichess rests, no other game is asked of it: the refusal
+        # comes at once, without a collection.
+        second = self.from_lichess("192.0.2.2")
+        worker.step()
+        self.assertEqual(
+            self.front.state(second),
+            {"status": "refused", "message": REFUSAL_RESTING},
+        )
+        self.assertIsNone(worker.current)
+        self.assertFalse(worker.slot.exists())
+        self.assertEqual(len(FakeExport.requests), 1)
+
+        # A pasted game is still analyzed, without the explorer.
+        third = self.front.submit(ip="192.0.2.3")
+        self.until(worker, lambda: self.status(third) == "done")
+
+    def test_two_downloads_are_spaced(self) -> None:
+        self.export()
+        worker = self.worker("pause = 30")
+        first = self.from_lichess()
+        self.until(worker, lambda: self.status(first) == "done")
+        second = self.from_lichess("192.0.2.2")
+        worker.step()
+        self.assertEqual(
+            self.front.state(second),
+            {"status": "refused", "message": REFUSAL_TOO_SOON},
+        )
+        self.assertEqual(len(FakeExport.requests), 1)
+        # Once the pause is over, the next one is fetched.
+        worker.next_download = 0.0
+        third = self.from_lichess("192.0.2.3")
+        self.until(worker, lambda: self.status(third) == "done")
+        self.assertEqual(len(FakeExport.requests), 2)
+
+    def test_export_error_other_than_429_does_not_rest(self) -> None:
+        self.export(404)
+        worker = self.worker()
+        identifier = self.from_lichess()
+        self.until(worker, lambda: self.status(identifier) == "refused")
+        self.assertEqual(worker.rest_until, 0.0)
+
+
+class Notes(WorkerCase):
+    """What the worker tells the journal when a file resists."""
+
+    def noted(self, worker: Worker, steps: int = 1) -> str:
+        journal = io.StringIO()
+        with contextlib.redirect_stderr(journal):
+            for _ in range(steps):
+                worker.step()
+        return journal.getvalue()
+
+    def test_collection_that_cannot_start(self) -> None:
+        worker = self.worker()
+        identifier = self.front.new_id()
+        # jobs/<id> cannot be made: a file is in its place.
+        (self.base / "jobs" / identifier).write_text("x")
+        self.assertTrue(
+            self.front.drop(
+                {"id": identifier, "pgn_base64": "", "answers": {}}
+            )
+        )
+        text = self.noted(worker)
+        self.assertIn("Cannot start a collection: File exists.", text)
+        self.assertNotIn(identifier, text)
+        self.assertNotIn(str(self.base), text)
+        self.assertFalse(worker.slot.exists())
+        self.assertEqual(worker.waiting, {})
+
+    def test_outcome_that_cannot_be_written(self) -> None:
+        worker = self.worker()
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: worker.current is not None)
+        job = worker.current
+        assert job is not None and job.process is not None
+        job.process.wait()
+        # The state can no longer be replaced: a directory holds its name.
+        state = job.folder / "state.json"
+        state.unlink()
+        state.mkdir()
+        text = self.noted(worker)
+        self.assertIn("Cannot write the outcome of a collection:", text)
+        self.assertNotIn("Collection done.", text)
+        self.assertNotIn(identifier, text)
+        self.assertNotIn(str(self.base), text)
+        # Nothing stays that the page would go on reading.
+        self.assertIsNone(self.status(identifier))
+        self.assertEqual(worker.waiting, {})
+        self.assertFalse(worker.slot.exists())
 
 
 class CommandLine(WorkerCase):

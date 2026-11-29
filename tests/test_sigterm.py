@@ -9,16 +9,7 @@ import sys
 import time
 import unittest
 
-from .helpers import GAME, TESTS, CollectionCase
-
-#: Runs the command line of the package with the explorer of the tests.
-RUNNER = (
-    "import sys\n"
-    "from ianalyze_web import explorer\n"
-    "from ianalyze_web.__main__ import main\n"
-    "explorer.EXPLORER_DATABASES['lichess']['url'] = sys.argv[1]\n"
-    "raise SystemExit(main(sys.argv[2:]))\n"
-)
+from .helpers import GAME, RUNNER, TESTS, CollectionCase
 
 
 class Sigterm(CollectionCase):
@@ -158,6 +149,7 @@ class Sigterm(CollectionCase):
             {
                 "status": "refused",
                 "message": "Game too long: 9 plies, 3 at most on this server.",
+                "rate_limited": False,
             },
         )
         self.assertEqual(errors, "")

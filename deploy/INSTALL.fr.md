@@ -71,6 +71,11 @@ sans `LICHESS_TOKEN=` et sans guillemets. Créez un jeton pour cette
 application seule, sur <https://lichess.org/account/oauth/token>, une
 fois connecté à Lichess.
 
+Sans jeton, laissez le fichier vide et mettez `enabled = no` sous
+`[explorer]` dans les réglages : l'analyse se fait sans les statistiques
+d'ouverture, et l'étape 5 est inutile. Avec `enabled = yes` et un
+fichier vide, chaque analyse échoue.
+
 ```bash
 install -o ianalyze-web -g ianalyze-web -m 600 /dev/null /etc/ianalyze-web/lichess_token
 ```
@@ -152,7 +157,9 @@ entier, à adapter : sur un serveur qui a déjà le sien, déplacez les `map`
 dans le bloc `http`, et les lignes `add_header` et les trois `location`
 dans le bloc `server` existant. L'utilisateur qui rejoint le groupe à l'étape 6
 est celui du pool php-fpm, `www-data` chez Debian, et non celui de nginx
-s'ils diffèrent : seul PHP entre dans le dossier d'échange.
+s'ils diffèrent : seul PHP entre dans le dossier d'échange. Cette
+configuration a été essayée sur nginx 1.24.0 avec php-fpm 8.3, pas sur
+le nginx de Debian 13.
 
 ```bash
 cp /opt/ianalyze-web/app/deploy/nginx/ianalyze-web.conf /etc/nginx/sites-available/
@@ -182,10 +189,10 @@ HTTP/1.1 200 OK
 Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-La première ligne dit `HTTP/2 200` sur un serveur qui parle HTTP/2, et
-un serveur qui pose ailleurs sa propre politique de sécurité du contenu
-montre une seconde ligne `Content-Security-Policy` : la nôtre est celle
-ci-dessus.
+Sur un serveur qui parle HTTP/2, la première ligne dit `HTTP/2 200` et
+le nom de l'en-tête arrive en minuscules, `content-security-policy:`.
+Un serveur qui pose ailleurs sa propre politique de sécurité du contenu
+montre une seconde ligne de ce genre : la nôtre est celle ci-dessus.
 
 Les fichiers PHP inclus sont refusés :
 
@@ -216,15 +223,20 @@ cd /opt/ianalyze-web/app && git pull && systemctl restart ianalyze-web
 ```
 
 Redémarrer le worker arrête l'analyse en cours et efface tout ce qu'il
-détient. Après un changement de `deploy/apache2/ianalyze-web.conf`,
-recopiez-la et rechargez Apache, comme à l'étape 8.
+détient. `git pull` ne touche pas à ce que l'installation a copié hors
+du dépôt : après un changement de `deploy/apache2/ianalyze-web.conf`,
+recopiez-la et rechargez Apache, comme à l'étape 8 ; sous nginx,
+reportez le changement dans votre propre fichier et rechargez nginx ;
+après un changement de `deploy/systemd/ianalyze-web.service`,
+recopiez-la et lancez `systemctl daemon-reload` avant le redémarrage,
+comme à l'étape 7. Le CHANGELOG dit quand une version le demande.
 
 ## Désinstaller
 
 [uninstall.sh](uninstall.sh) défait les étapes ci-dessus, le worker
 d'abord et son utilisateur en dernier : le service et son unité, la
-configuration du serveur web, le groupe que `www-data` a rejoint,
-`/opt/ianalyze-web`, `/var/lib/ianalyze-web`, `/run/ianalyze-web`, puis
+configuration du serveur web, l'appartenance de `www-data` au groupe du
+worker, `/opt/ianalyze-web`, `/var/lib/ianalyze-web`, `/run/ianalyze-web`, puis
 l'utilisateur du worker. Il montre ce qu'il s'apprête à faire et demande
 avant de le faire. D'abord, pour voir sans rien toucher :
 
@@ -243,7 +255,10 @@ Ce qu'il laisse, à dessein :
 
 - `/etc/ianalyze-web`, les réglages et le jeton Lichess, remis à root
   seul. `--purge` le supprime aussi, mais pas le jeton, qui est déplacé
-  dans `/root/ianalyze-web.lichess_token`, pour root seul ;
+  dans `/root/ianalyze-web.lichess_token`, pour root seul, ou sous ce
+  nom suivi de la date quand un jeton s'y trouve déjà. Gardé, le dossier
+  ne l'est pas pour une nouvelle installation : son étape 4 réécrit les
+  réglages et vide le fichier du jeton ;
 - sous nginx, le fichier de `sites-available`, que vous avez adapté ou
   fondu dans un bloc `server` à vous : seul son lien dans
   `sites-enabled` est retiré ;
@@ -252,8 +267,8 @@ Ce qu'il laisse, à dessein :
 - le jeton lui-même, qui se révoque sur lichess.org.
 
 `--yes` saute la question. Si le worker tourne sous autre chose que
-systemd, arrêtez-le d'abord : le script refuse de supprimer quoi que ce
-soit sous un worker qui tourne encore.
+systemd, arrêtez-le d'abord : le script s'arrête avant de supprimer
+l'application tant qu'un worker tourne encore.
 
 Une nouvelle installation reprend le jeton que `--purge` a mis de côté,
 à l'étape 4, à la place de l'éditeur : le fichier garde le propriétaire

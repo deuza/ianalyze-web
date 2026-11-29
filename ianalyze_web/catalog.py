@@ -83,7 +83,7 @@ def install_catalog(directory: str, timeout: int) -> None:
     The index is written to a temporary file in the same directory, synced
     to disk, then renamed: the replacement is atomic, a collection started
     during an update reads the old index or the new one, never a mix of
-    the two. Running the option again updates the catalog.
+    the two. Running the command again updates the catalog.
     """
     positions: dict[str, tuple[str, str]] = {}
     line_count = 0

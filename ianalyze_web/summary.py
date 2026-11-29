@@ -16,7 +16,7 @@ from .engine import (
     variation_line,
 )
 from .explorer import to_int
-from .text import clean_value, mask_home, ordinal, write_text
+from .text import clean_value, file_name, ordinal, write_text
 
 #: Maximum number of mistakes and blunders listed, per side, in the
 #: ranking.
@@ -391,7 +391,7 @@ def write_summary(
         "Collected on %s. Source: `%s`."
         % (
             datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            mask_home(clean_value(source)),
+            clean_value(source),
         )
     )
     a("This file contains no analysis, only collected data.")
@@ -443,10 +443,7 @@ def write_summary(
     a("## 2. Explorer of the %s database, exit from theory" % database_label)
     a("")
     if explorer is None:
-        a(
-            "Explorer collection not done: %s."
-            % (no_explorer_reason or "disabled")
-        )
+        a("Explorer collection not done: %s." % no_explorer_reason)
         a("")
     else:
         if filters:
@@ -460,9 +457,9 @@ def write_summary(
                 "`0` covers 0 to 999, `2500` everything above). Games "
                 "played since: `%s`."
                 % (
-                    filters.get("speeds", "all"),
-                    filters.get("ratings", "all"),
-                    filters.get("since", "the start"),
+                    filters["speeds"],
+                    filters["ratings"],
+                    filters["since"],
                 )
             )
             a("")
@@ -483,17 +480,11 @@ def write_summary(
             a(
                 "Thresholds applied: stop below **%d games** for the "
                 "position, and stop below **%.1f %%** of frequency for the "
-                "move played%s."
-                % (
-                    explorer["min_games"],
-                    explorer["min_frequency"],
-                    ", unless this move stays within a line of the catalog of "
-                    "named openings"
-                    if explorer.get("catalog")
-                    else "",
-                )
+                "move played, unless this move stays within a line of the "
+                "catalog of named openings."
+                % (explorer["min_games"], explorer["min_frequency"])
             )
-            if explorer.get("min_plies", 0) > 0:
+            if explorer["min_plies"] > 0:
                 a("")
                 a(
                     "Starting window (`--min-moves`): no stop on frequency "
@@ -502,22 +493,21 @@ def write_summary(
                     "after the first exit from theory."
                     % ((explorer["min_plies"] + 1) // 2, explorer["min_plies"])
                 )
-        cat = explorer.get("catalog")
-        if cat:
-            a("")
-            a(
-                "Catalog of the Lichess openings, downloaded on %s: %s "
-                "named positions, %s known positions counting the "
-                "intermediate positions of the lines. The Opening column "
-                "names the position reached by the move played; "
-                "`(intermediate)` marks a position along a named line, `-` "
-                "a position outside the catalog."
-                % (
-                    cat.get("date", "?"),
-                    cat.get("named", "?"),
-                    cat.get("known", "?"),
-                )
+        cat = explorer["catalog"]
+        a("")
+        a(
+            "Catalog of the Lichess openings, downloaded on %s: %s "
+            "named positions, %s known positions counting the "
+            "intermediate positions of the lines. The Opening column "
+            "names the position reached by the move played; "
+            "`(intermediate)` marks a position along a named line, `-` "
+            "a position outside the catalog."
+            % (
+                cat.get("date", "?"),
+                cat.get("named", "?"),
+                cat.get("known", "?"),
             )
+        )
         a("")
         a(
             "| # | Move | Side | Pos. games | Played | Rank | Freq. | "
@@ -557,9 +547,7 @@ def write_summary(
         ps = explorer["first_exit"]
         a("### First exit from theory")
         a("")
-        outside_catalog = (
-            " outside the catalog" if explorer.get("catalog") else ""
-        )
+        outside_catalog = " outside the catalog"
         if ps is None:
             a(
                 "No move queried goes below the threshold of %.1f %%%s."
@@ -623,7 +611,7 @@ def write_summary(
         "first choices, comes out slightly above the first one, and the "
         "two are worth the same."
         % (
-            mask_home(stockfish["binary"]),
+            file_name(stockfish["binary"]),
             stockfish["depth"],
             stockfish["multipv"],
             len(stockfish["results"]),

@@ -15,6 +15,11 @@ Description=ianalyze-web worker: one chess game analysis at a time
 Documentation=https://github.com/deuza/ianalyze-web
 After=network-online.target
 Wants=network-online.target
+# A worker that cannot start, on a wrong settings file for example, is
+# not started again for ever: five tries in a minute, then the unit is
+# left failed, for the administrator to see.
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
 Type=simple

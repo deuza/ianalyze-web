@@ -23,31 +23,13 @@ MIN_RATING, MAX_RATING = 100, 3500
 DEFAULT_ANNOTATOR = "your model name, followed by its publisher in parentheses"
 
 #: Startup questions, with the default that an empty answer keeps: label
-#: in context.md, question, default.
+#: in context.md, default. The questions themselves are asked by the
+#: page, in its own words.
 CONTEXT_QUESTIONS = (
-    (
-        "a. Scope",
-        "Scope: the first N moves, or the whole game?",
-        "the whole game",
-    ),
-    (
-        "b. What the player wants to understand",
-        "What do you want to understand in this game?",
-        "left open",
-    ),
-    (
-        "c. Particular context",
-        (
-            "Particular context: time trouble, fatigue, unknown opening, "
-            "particular opponent?"
-        ),
-        "nothing",
-    ),
-    (
-        "d. Other comments to include in the final PGN",
-        "Other comments to include in the final PGN?",
-        "nothing",
-    ),
+    ("a. Scope", "the whole game"),
+    ("b. What the player wants to understand", "left open"),
+    ("c. Particular context", "nothing"),
+    ("d. Other comments to include in the final PGN", "nothing"),
 )
 
 #: Maximum length of an answer to a startup question. None of them needs
@@ -312,9 +294,10 @@ def complete_headers(game: chess.pgn.Game, answers: Answers) -> dict:
 
     Only empty tags or tags set to "?" are filled in: the first username,
     or failing that the player name given, for the player's side; the
-    opponent's name given for the other one. A name already present is
-    never replaced. Returns the side ("White", "Black" or None), the
-    origin of the information and the list of modified tags.
+    opponent's name given for the other one, also when the side was read
+    in the tags. A name already present is never replaced. Returns the
+    side ("White", "Black" or None), the origin of the information and
+    the list of modified tags.
 
     The side found in the tags wins over the one declared: the declared
     side only serves when no tag, or both, carry a username.
@@ -322,10 +305,19 @@ def complete_headers(game: chess.pgn.Game, answers: Answers) -> dict:
     me_white = is_username(game.headers.get("White", "?"), answers.usernames)
     me_black = is_username(game.headers.get("Black", "?"), answers.usernames)
     if me_white != me_black:
+        # The tag of the player is there, since it gave the side; that of
+        # the opponent may be empty, and the player was asked for it.
+        modified = []
+        other = "Black" if me_white else "White"
+        if game.headers.get(other, "?").strip() in ("", "?"):
+            name = answers.opponent_name
+            if name and name != "?":
+                game.headers[other] = name
+                modified.append(other)
         return {
             "side": "White" if me_white else "Black",
             "origin": "deduced from the headers",
-            "modified_tags": [],
+            "modified_tags": modified,
         }
 
     # No username found, or both: only the player can decide.
@@ -403,9 +395,7 @@ def build_context(game: chess.pgn.Game, side: dict, answers: Answers) -> str:
                 " (default)" if given is None else "",
             )
         )
-    for (label, _question, value), field in zip(
-        CONTEXT_QUESTIONS, CONTEXT_FIELDS
-    ):
+    for (label, value), field in zip(CONTEXT_QUESTIONS, CONTEXT_FIELDS):
         answer = getattr(answers, field) or value
         lines.append(
             "- %s: %s%s"

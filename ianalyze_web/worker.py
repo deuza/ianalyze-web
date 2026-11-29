@@ -15,13 +15,15 @@ Exchange directory, /run/ianalyze-web by default:
         request.json       the single slot: the request being served
         beat.<id>          heartbeat, touched each time the page asks
                            for the state
-        done.<id>          the page has fetched the result
-        gone.<id>          the page says it is leaving, during an analysis
+        done.<id>          the page holds the result
+        gone.<id>          the page says it is leaving, whatever the
+                           state of its analysis
         back.<id>          the page says it is back, after a reload
     jobs/<id>/             what the front reads
         state.json         progress, then outcome
         *.zip, *.prompt.txt
-    work/<id>/             input of the collection, for the worker alone
+    work/<id>/             input and outcome of the collection, for the
+                           worker alone
 
 The slot is what makes the machine serve one game at a time. The front
 writes its request under a temporary name, then links it to
@@ -76,6 +78,17 @@ REQUEST_MARGIN = 65536
 #: Longest message of a refusal passed on to the player.
 MESSAGE_MAX = 2000
 
+#: What a visitor reads when a game cannot be fetched from Lichess for
+#: now: the pasted PGN always works.
+REFUSAL_RESTING = (
+    "Lichess asked this server to slow down: no game can be fetched from "
+    "it for a while. Paste the PGN of the game instead."
+)
+REFUSAL_TOO_SOON = (
+    "A game was fetched from Lichess a moment ago. Try again in a few "
+    "seconds, or paste the PGN of the game."
+)
+
 #: Seconds after a mark of departure during which a heartbeat is not
 #: taken for a page that came back: it was asked before the page left.
 LEAVE_MARGIN = 1.0
@@ -103,9 +116,13 @@ MODE_INCOMING = 0o2770
 MODE_JOBS = 0o750
 MODE_WORK = 0o700
 
-#: Exit codes of "python3 -m ianalyze_web collect": see __main__.py.
+#: Exit codes of "python3 -m ianalyze_web collect", which imports them
+#: from here: 0 done, 3 the request of the player is refused, 4 a failure
+#: of the server, 143 interrupted by SIGTERM.
 EXIT_DONE = 0
 EXIT_REFUSED = 3
+EXIT_FAILED = 4
+EXIT_INTERRUPTED = 143
 
 
 def note(message: str) -> None:
@@ -155,9 +172,10 @@ class Worker:
     """
     Serves the requests of an exchange directory, one at a time.
 
-    step() does one round: take a request, watch the collection under
-    way, erase what is fetched or expired. run() repeats it until asked
-    to stop, close() stops the collection and erases everything.
+    step() does one round: watch the collection under way, take a
+    request if none is, erase the results that are held, left or
+    expired. run() repeats it until asked to stop, close() stops the
+    collection and erases everything.
     """
 
     def __init__(
@@ -185,9 +203,16 @@ class Worker:
         self.current: Job | None = None
         #: The finished ones, waiting to be fetched, by identifier.
         self.waiting: dict[str, Job] = {}
-        #: Monotonic time until which the explorer is left alone.
+        #: Monotonic time until which Lichess is left alone, after an
+        #: HTTP 429: no explorer, and no game fetched from an address.
         self.rest_until = 0.0
-        self._last_cleanup = 0.0
+        #: Monotonic time before which no other game is fetched from
+        #: Lichess: two downloads are spaced like two requests to the
+        #: explorer.
+        self.next_download = 0.0
+        # Far enough back for the first round to clean, whatever the
+        # monotonic clock reads on a machine that has just started.
+        self._last_cleanup = time.monotonic() - CLEANUP_PERIOD
 
         # The exchange directory itself may come from the service
         # manager, with its own mode: it is created if missing, and its
@@ -384,6 +409,20 @@ class Worker:
         try:
             job.folder.mkdir(mode=MODE_JOBS)
             job.folder.chmod(MODE_JOBS)
+            if "source" in request:
+                # Each game given by its address is a request to Lichess
+                # made from this server, on the word of a visitor: none
+                # while Lichess rests, and never two in a row.
+                now = time.monotonic()
+                wait = None
+                if now < self.rest_until:
+                    wait = REFUSAL_RESTING
+                elif now < self.next_download:
+                    wait = REFUSAL_TOO_SOON
+                if wait is not None:
+                    self._settle(job, status="refused", message=wait)
+                    return
+                self.next_download = now + self.config.pause
             work.mkdir(mode=MODE_WORK)
             work.chmod(MODE_WORK)
             child: dict = {
@@ -436,7 +475,8 @@ class Worker:
                     umask=0o027,
                 )
         except OSError as err:
-            note("Cannot start a collection: %s." % err)
+            # The reason without the path, which holds the identifier.
+            note("Cannot start a collection: %s." % (err.strerror or "error"))
             self._fail(job)
             return
         self.current = job
@@ -459,8 +499,6 @@ class Worker:
                 note("Collection deaf to SIGTERM, its group is killed.")
         self._kill_group(process)
         process.wait()
-        if process.stdout is not None:
-            process.stdout.close()
         job.process = None
 
     @staticmethod
@@ -474,12 +512,16 @@ class Worker:
         """Ends an analysis on a failure of the server."""
         self._settle(job, status="failed")
 
-    def _settle(self, job: Job, **state: object) -> None:
+    def _settle(self, job: Job, **state: object) -> bool:
         """
         Ends an analysis: its outcome is written for the front, only the
-        files of that outcome stay, and the slot is freed.
+        files of that outcome stay, and the slot is freed. False when the
+        outcome could not be written: the analysis is then erased, so that
+        the page does not go on reading the last state of a collection
+        that is over.
         """
         keep = {"state.json", state.get("archive"), state.get("prompt")}
+        written = True
         try:
             for entry in job.folder.iterdir():
                 if entry.name in keep:
@@ -491,13 +533,22 @@ class Worker:
                         entry.unlink()
             self._write_state(job, **state)
         except OSError as err:
-            note("Cannot write the outcome of a collection: %s." % err)
-        shutil.rmtree(self.work / job.identifier, ignore_errors=True)
-        job.finished = time.monotonic()
-        self.waiting[job.identifier] = job
+            # The reason without the path, which holds the identifier.
+            note(
+                "Cannot write the outcome of a collection: %s."
+                % (err.strerror or "error")
+            )
+            written = False
+        if written:
+            shutil.rmtree(self.work / job.identifier, ignore_errors=True)
+            job.finished = time.monotonic()
+            self.waiting[job.identifier] = job
+        else:
+            self._purge(job)
         if self.current is job:
             self.current = None
         self._free_slot()
+        return written
 
     @staticmethod
     def _read_outcome(job: Job) -> dict:
@@ -517,13 +568,14 @@ class Worker:
 
     def _heed_rate_limit(self, outcome: dict) -> None:
         """
-        Leaves the explorer alone after an HTTP 429, however the
-        collection ended: done, failed, or stopped because the page left.
+        Leaves Lichess alone after an HTTP 429, from its explorer or from
+        the export of a game, however the collection ended: done, refused,
+        failed, or stopped because the page left.
         """
         if outcome.get("rate_limited") is True:
             self.rest_until = time.monotonic() + self.config.explorer_rest
             note(
-                "Explorer: HTTP 429 received, left alone for %d seconds."
+                "Lichess: HTTP 429 received, left alone for %d seconds."
                 % self.config.explorer_rest
             )
 
@@ -534,8 +586,6 @@ class Worker:
             return
         outcome = self._read_outcome(job)
         self._kill_group(process)
-        if process.stdout is not None:
-            process.stdout.close()
         job.process = None
         self._heed_rate_limit(outcome)
 
@@ -554,19 +604,19 @@ class Worker:
                     )
                 )
             ):
-                self._settle(
+                if self._settle(
                     job, status="done", archive=archive, prompt=prompt
-                )
-                note("Collection done.")
+                ):
+                    note("Collection done.")
                 return
             note("Collection done, but its files are not the expected ones.")
         elif code == EXIT_REFUSED and isinstance(outcome.get("message"), str):
-            self._settle(
+            if self._settle(
                 job,
                 status="refused",
                 message=outcome["message"][:MESSAGE_MAX],
-            )
-            note("Collection refused: the request of the player.")
+            ):
+                note("Collection refused: the request of the player.")
             return
         else:
             note("Collection failed, exit code %d." % code)
@@ -679,11 +729,23 @@ class Worker:
     # -- Cleanup ----------------------------------------------------------
 
     def _collect_results(self) -> None:
-        """Erases the analyses fetched, and those nobody came for."""
+        """
+        Erases the analyses fetched, those whose page has left, and those
+        nobody came for.
+
+        A page that leaves says so whatever the state of its analysis: a
+        result that waits is watched like a collection under way, and a
+        page that comes back, after a reload, finds it.
+        """
         now = time.monotonic()
         for job in list(self.waiting.values()):
             fetched = (self.incoming / ("done.%s" % job.identifier)).exists()
-            if fetched or now - job.finished > self.config.result_ttl:
+            self._observe(job)
+            if (
+                fetched
+                or self._page_left(job)
+                or now - job.finished > self.config.result_ttl
+            ):
                 self._purge(job)
 
     def _cleanup(self) -> None:
@@ -748,5 +810,8 @@ class Worker:
         self.waiting.clear()
         for folder in (self.incoming, self.jobs, self.work):
             self._empty(folder)
-        with contextlib.suppress(OSError):
-            os.close(self._lock)
+        if self._lock >= 0:
+            with contextlib.suppress(OSError):
+                os.close(self._lock)
+            # Closed once: the number may serve another file by now.
+            self._lock = -1

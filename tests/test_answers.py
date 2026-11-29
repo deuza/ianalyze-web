@@ -123,6 +123,25 @@ class CompleteHeaders(unittest.TestCase):
             },
         )
 
+    def test_deduced_side_still_takes_the_name_of_the_opponent(self) -> None:
+        # The page asks for the opponent when its tag is empty: the name
+        # given goes into the game, whichever way the side was found.
+        game = load_game(GAME.decode().replace('"Opponent"', '"?"'))
+        side = complete_headers(
+            game,
+            parse_answers({"usernames": "myusername", "opponent_name": "Bob"}),
+        )
+        self.assertEqual(
+            side,
+            {
+                "side": "White",
+                "origin": "deduced from the headers",
+                "modified_tags": ["Black"],
+            },
+        )
+        self.assertEqual(game.headers["Black"], "Bob")
+        self.assertEqual(game.headers["White"], "MyUsername")
+
     def test_not_declared(self) -> None:
         game = load_game(GAME.decode())
         side = complete_headers(game, parse_answers({}))

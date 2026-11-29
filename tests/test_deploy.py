@@ -8,7 +8,9 @@ import subprocess
 import tempfile
 import unittest
 
+from ianalyze_web.answers import ANSWER_FIELDS, MAX_ANSWER
 from ianalyze_web.config import Config, check_config, read_config
+from ianalyze_web.worker import FRONT_PGN_MAX
 
 from .helpers import TESTS
 
@@ -173,6 +175,64 @@ class Nginx(unittest.TestCase):
         # Every path of the repository named there is under www/.
         for path in re.findall(r"/opt/ianalyze-web/app/(\S*?)[;$/ ]", NGINX):
             self.assertEqual(path.split("/")[0], "www", path)
+
+
+class TwoSides(unittest.TestCase):
+    """What the PHP front and the Python worker must name alike."""
+
+    PHP = (TESTS.parent / "www" / "lib" / "exchange.php").read_text(
+        encoding="utf-8"
+    )
+
+    def constant(self, name: str) -> str:
+        found = re.search(r"const %s = ([^;]+);" % name, self.PHP)
+        assert found is not None, name
+        return found.group(1)
+
+    def test_answer_fields(self) -> None:
+        fields = re.findall(r"'(\w+)'", self.constant("IAW_ANSWER_FIELDS"))
+        self.assertEqual(fields, list(ANSWER_FIELDS))
+        script = (TESTS.parent / "www" / "app.js").read_text(encoding="utf-8")
+        for field in fields:
+            with self.subTest(field=field):
+                self.assertIn("'%s'" % field, script)
+
+    def test_bounds(self) -> None:
+        self.assertEqual(int(self.constant("IAW_ANSWER_MAX")), MAX_ANSWER)
+        self.assertEqual(
+            int(self.constant("IAW_PGN_BYTES_MAX")), FRONT_PGN_MAX
+        )
+
+    def test_exchange_directory(self) -> None:
+        self.assertEqual(
+            self.constant("IAW_EXCHANGE_DIR").strip("'"),
+            Config().exchange_dir,
+        )
+
+    def test_phases(self) -> None:
+        phases = re.findall(r"'(\w+)'", self.constant("IAW_PHASES"))
+        self.assertEqual(phases, ["starting", "explorer", "stockfish"])
+        package = "".join(
+            (TESTS.parent / "ianalyze_web" / name).read_text(encoding="utf-8")
+            for name in ("worker.py", "explorer.py", "engine.py")
+        )
+        for phase in phases:
+            with self.subTest(phase=phase):
+                self.assertIn('"%s"' % phase, package)
+
+    def test_marks(self) -> None:
+        worker = (TESTS.parent / "ianalyze_web" / "worker.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('("beat", "done", "gone", "back")', worker)
+        front = "".join(
+            (TESTS.parent / "www" / name).read_text(encoding="utf-8")
+            for name in ("status.php", "release.php")
+        )
+        self.assertEqual(
+            sorted(set(re.findall(r"iaw_mark\('(\w+)'", front))),
+            ["back", "beat", "done", "gone"],
+        )
 
 
 class Checks(unittest.TestCase):

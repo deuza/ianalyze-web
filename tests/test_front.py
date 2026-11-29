@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import time
 import unittest
@@ -16,6 +17,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+
+from ianalyze_web.worker import Worker
 
 from .helpers import GAME, TESTS
 from .test_worker import WorkerCase
@@ -92,6 +95,12 @@ class FrontCase(WorkerCase):
         values = {"pgn": GAME.decode()}
         values.update(fields)
         return self.json("/submit.php", values)
+
+    def settled(self, identifier: str) -> str | None:
+        """Status read in the exchange directory: no request, hence no
+        heartbeat."""
+        state = self.front.state(identifier)
+        return None if state is None else state["status"]
 
     def status(self, identifier: str | None) -> str | None:
         """Status as the page sees it, through status.php."""
@@ -238,7 +247,9 @@ class Limits(FrontCase):
         _code, answer = self.submit()
         identifier = answer["id"]
         self.until(worker, lambda: self.status(identifier) == "running")
-        code, _headers, body = self.call("/release.php", {"id": identifier})
+        code, _headers, body = self.call(
+            "/release.php", {"id": identifier, "leaving": "1"}
+        )
         self.assertEqual((code, body), (204, b""))
         marks = sorted(
             p.name.split(".")[0] for p in (self.base / "incoming").iterdir()
@@ -266,37 +277,92 @@ class Limits(FrontCase):
         self.assertEqual((code, state["status"]), (200, "refused"))
         self.assertIn("PGN too large", state["message"])
 
-    def test_beacon_with_a_null_origin(self) -> None:
-        # What a browser may send with navigator.sendBeacon under the
-        # policy "no-referrer": its own word that the request is from
-        # this site, and "Origin: null".
+    def test_departure_needs_no_origin(self) -> None:
+        # The identifier is the key. What a browser sends with
+        # navigator.sendBeacon may carry "Origin: null", or no header of
+        # origin at all over plain HTTP: the departure is heard all the
+        # same.
         worker = self.worker(FAKE_ENGINE_HANG="1")
         _code, answer = self.submit()
         identifier = answer["id"]
         self.until(worker, lambda: self.status(identifier) == "running")
+        for headers in (
+            {"Sec-Fetch-Site": "same-origin", "Origin": "null"},
+            {"Origin": "null"},
+            {},
+        ):
+            with self.subTest(headers=headers):
+                code, _headers, _body = self.call(
+                    "/release.php",
+                    {"id": identifier, "leaving": "1"},
+                    headers=headers,
+                )
+                self.assertEqual(code, 204)
+
+    def test_result_claimed_while_running_is_refused(self) -> None:
+        # "I hold the result" makes no sense before there is one, and
+        # must not be taken for a departure.
+        worker = self.worker(FAKE_ENGINE_HANG="1")
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "running")
+        code, answer = self.json("/release.php", {"id": identifier})
+        self.assertEqual((code, answer["status"]), (409, "error"))
+        marks = sorted(
+            p.name.split(".")[0] for p in (self.base / "incoming").iterdir()
+        )
+        self.assertEqual(marks, ["beat", "request"])
+
+    def test_reload_just_after_the_end_keeps_the_result(self) -> None:
+        # The page is reloaded when the analysis has just ended and it
+        # does not know yet: its departure is not "I hold the result",
+        # and the result is still there when it comes back.
+        worker = self.worker("leave_grace = 1")
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.settled(identifier) == "done")
         code, _headers, _body = self.call(
-            "/release.php",
-            {"id": identifier},
-            headers={"Sec-Fetch-Site": "same-origin", "Origin": "null"},
+            "/release.php", {"id": identifier, "leaving": "1"}
         )
         self.assertEqual(code, 204)
-        code, _headers, _body = self.call(
-            "/release.php",
-            {"id": identifier},
-            headers={"Sec-Fetch-Site": "cross-site", "Origin": "null"},
-        )
-        self.assertEqual(code, 403)
-        code, _headers, _body = self.call(
-            "/release.php", {"id": identifier}, headers={"Origin": "null"}
-        )
-        self.assertEqual(code, 403)
+        incoming = self.base / "incoming"
+        self.assertTrue((incoming / ("gone." + identifier)).exists())
+        self.assertFalse((incoming / ("done." + identifier)).exists())
+        worker.step()
+        # The reloaded page: its first question says it is back.
+        code, state = self.json("/status.php?id=%s&back=1" % identifier)
+        self.assertEqual((code, state["status"]), (200, "done"))
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:
+            worker.step()
+            time.sleep(0.05)
+        code, state = self.json("/status.php?id=" + identifier)
+        self.assertEqual((code, state["status"]), (200, "done"))
+        self.assertEqual(self.call("/download.php?id=" + identifier)[0], 200)
+        # It now holds its result, and says so.
+        self.assertEqual(self.call("/release.php", {"id": identifier})[0], 204)
+        worker.step()
+        self.assertEqual(self.leftovers(), [])
+
+    def test_closed_tab_just_after_the_end(self) -> None:
+        # Same moment, but the page does not come back: the result does
+        # not wait result_ttl for it.
+        worker = self.worker("leave_grace = 1")
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.settled(identifier) == "done")
+        self.call("/release.php", {"id": identifier, "leaving": "1"})
+        start = time.monotonic()
+        self.until(worker, lambda: self.front.state(identifier) is None)
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertEqual(self.leftovers(), [])
 
     def test_reloaded_page_says_it_is_back(self) -> None:
         worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
         _code, answer = self.submit()
         identifier = answer["id"]
         self.until(worker, lambda: self.status(identifier) == "running")
-        self.call("/release.php", {"id": identifier})
+        self.call("/release.php", {"id": identifier, "leaving": "1"})
         worker.step()
         # The first question of the reloaded page, and no other.
         code, state = self.json("/status.php?id=%s&back=1" % identifier)
@@ -325,7 +391,7 @@ class Limits(FrontCase):
         _code, answer = self.submit()
         identifier = answer["id"]
         self.until(worker, lambda: self.status(identifier) == "running")
-        self.call("/release.php", {"id": identifier})
+        self.call("/release.php", {"id": identifier, "leaving": "1"})
         # A reload: the page asks for news again, and keeps asking.
         end = time.monotonic() + 2.5
         while time.monotonic() < end:
@@ -367,6 +433,18 @@ class Limits(FrontCase):
             with self.subTest(path=path):
                 answered, _headers, body = self.call(path, method="HEAD")
                 self.assertEqual((answered, body), (code, b""))
+
+    def test_head_on_an_archive(self) -> None:
+        worker = self.worker()
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "done")
+        code, headers, body = self.call(
+            "/download.php?id=" + identifier, method="HEAD"
+        )
+        self.assertEqual((code, body), (200, b""))
+        self.assertGreater(int(headers["Content-Length"]), 0)
+        self.assertEqual(headers["Content-Type"], "application/zip")
 
     def test_nothing_after_the_name_of_a_script(self) -> None:
         self.worker()
@@ -424,20 +502,49 @@ class Limits(FrontCase):
             {"Sec-Fetch-Site": "same-site"},
         ):
             with self.subTest(headers=headers):
-                for path in ("/submit.php", "/release.php"):
-                    code, _answer = self.json(
-                        path, {"pgn": "x", "id": "0" * 32}, headers=headers
-                    )
-                    self.assertEqual(code, 403)
+                code, _answer = self.json(
+                    "/submit.php", {"pgn": "x"}, headers=headers
+                )
+                self.assertEqual(code, 403)
         worker.step()
         self.assertEqual(self.leftovers(), [])
-        # The page of the site itself is served.
-        code, _answer = self.json(
-            "/submit.php",
-            {"pgn": GAME.decode()},
-            headers={"Origin": self.site, "Sec-Fetch-Site": "same-origin"},
-        )
-        self.assertEqual(code, 202)
+        # The page of the site itself is served: a browser that says so
+        # by itself, and one that only names its origin, over plain HTTP.
+        for headers in (
+            {"Origin": self.site, "Sec-Fetch-Site": "same-origin"},
+            {"Origin": self.site},
+        ):
+            with self.subTest(headers=headers):
+                code, answer = self.json(
+                    "/submit.php", {"pgn": GAME.decode()}, headers=headers
+                )
+                self.assertEqual(code, 202)
+                self.finish(worker, answer["id"])
+
+    def finish(self, worker: Worker, identifier: str) -> None:
+        """Lets an analysis end, and has it erased."""
+        self.until(worker, lambda: self.settled(identifier) == "done")
+        self.call("/release.php", {"id": identifier})
+        worker.step()
+
+    def test_request_larger_than_php_accepts(self) -> None:
+        # Past post_max_size, PHP keeps nothing of the body: the refusal
+        # must not speak of a missing game. The page checks the size
+        # before sending.
+        self.worker()
+        code, answer = self.json("/submit.php", {"pgn": "x" * 9_000_000})
+        self.assertEqual(code, 413)
+        self.assertIn("too large", answer["message"])
+        self.assertEqual(self.leftovers(), [])
+
+    def test_files_of_the_front_are_for_the_group_only(self) -> None:
+        worker = self.worker(FAKE_ENGINE_HANG="1")
+        _code, answer = self.submit()
+        slot = self.base / "incoming" / "request.json"
+        self.assertEqual(stat.S_IMODE(slot.stat().st_mode), 0o640)
+        self.until(worker, lambda: self.status(answer["id"]) == "running")
+        beat = self.base / "incoming" / ("beat." + answer["id"])
+        self.assertEqual(stat.S_IMODE(beat.stat().st_mode), 0o640)
 
     def test_identifiers(self) -> None:
         worker = self.worker()
@@ -515,10 +622,6 @@ class Limits(FrontCase):
                     self.json("/download.php?id=" + identifier),
                     (404, {"status": "unknown"}),
                 )
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class Page(FrontCase):
@@ -602,6 +705,16 @@ class Page(FrontCase):
         # Folded unless the player opens it.
         self.assertNotIn("<details open", page)
 
+    def test_title_carries_the_detective(self) -> None:
+        page = self.call("/index.php")[2].decode("utf-8")
+        # As numeric references: the file stays in ASCII.
+        self.assertIn(
+            '<h1>IAnalyze <span aria-hidden="true">&#x1F575;&#xFE0F;</span>'
+            "</h1>",
+            page,
+        )
+        self.assertIn("<title>IAnalyze</title>", page)
+
     def test_page_says_it_needs_scripts(self) -> None:
         page = self.call("/index.php")[2].decode("utf-8")
         self.assertRegex(
@@ -623,3 +736,7 @@ class Page(FrontCase):
         self.assertIn(
             "./assets/chess-1.4.0.js", (WWW / "chess-module.js").read_text()
         )
+
+
+if __name__ == "__main__":
+    unittest.main()

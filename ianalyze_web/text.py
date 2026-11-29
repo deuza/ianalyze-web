@@ -27,7 +27,7 @@ def is_regular_file(candidate: pathlib.Path) -> bool:
 
 #: Control characters removed from a text before display: C0 set except
 #: tab and line feed, DEL, then C1 set. An escape sequence coming from a
-#: PGN or from a file name must never reach your terminal.
+#: PGN must never reach a terminal, a journal or the page.
 RE_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 #: Separators that a value fitting on one line must not contain: tabs,
@@ -283,17 +283,13 @@ def write_text(path: pathlib.Path, text: str) -> None:
         raise
 
 
-def mask_home(value: str) -> str:
+def file_name(path: str) -> str:
     """
-    Writes a path under the home folder with "~", as the shell does: the
-    name of that folder, the login of the user most often, does not go to
-    the LLM with the archive. Any other value is returned as it is. A home
-    folder reduced to "/" is not masked, every path would start with it.
+    The last component of a path of the server, for what goes into the
+    archive: the player and the LLM learn which engine or which file was
+    used, not where the server keeps it.
     """
-    home = os.path.expanduser("~").rstrip(os.sep)
-    if home and (value == home or value.startswith(home + os.sep)):
-        return "~" + value[len(home) :]
-    return value
+    return os.path.basename(path.rstrip(os.sep)) or path
 
 
 def plural(number: int, word: str) -> str:

@@ -100,6 +100,18 @@ class Browser(FrontCase):
         self.play("file")
         self.assertEqual(self.leftovers(), [])
 
+    def test_reload_just_after_the_end(self) -> None:
+        self.play("ended", "leave_grace = 2")
+        # The page came back, took its result, and had it erased.
+        self.assertEqual(self.leftovers(), [])
+
+    def test_tab_closed_while_it_takes_its_archive(self) -> None:
+        self.play("leaving", "leave_grace = 2")
+        self.assertEqual(self.leftovers(), [])
+
+    def test_server_that_does_not_answer(self) -> None:
+        self.play("silent", FAKE_ENGINE_HANG="1")
+
     def test_archive_that_never_arrives(self) -> None:
         self.play("stalled")
 

@@ -23,7 +23,7 @@ Le LLM explique, il ne calcule pas : les évaluations viennent de Stockfish, la 
 
 *La page ne produit aucune analyse : elle donne à l'analyste des chiffres fiables, et le prompt l'oblige à s'y tenir.*
 
-Pour une même partie, les mêmes réponses et les mêmes réglages, l'archive et les prompts sont ceux qu'écrit la ligne de commande d'IAnalyze 5.0.1, hormis les lignes qui nomment le programme et la source de la partie (voir [docs/TECHNICAL.fr.md](docs/TECHNICAL.fr.md)).
+Pour une même partie, les mêmes réponses et les mêmes réglages, l'archive et les prompts sont ceux qu'écrit la ligne de commande d'IAnalyze 5.0.1, hormis ce qui nomme le programme, la source de la partie et les réglages de la collecte (voir [docs/TECHNICAL.fr.md](docs/TECHNICAL.fr.md)).
 
 La page, ses messages, l'archive et le prompt sont en anglais, et l'analyse est demandée en anglais.
 
@@ -45,16 +45,16 @@ La page, ses messages, l'archive et le prompt sont en anglais, et l'analyse est 
 
 ## 1. Utiliser la page
 
-La page est faite pour un navigateur de bureau. Rien n'est à installer de votre côté, et aucun compte n'est demandé.
+La page est faite pour un navigateur de bureau, avec JavaScript. Rien n'est à installer de votre côté, et aucun compte n'est demandé.
 
 ### La partie
 
 Deux façons de la donner :
 
 - **Paste a PGN** : une seule partie, aux échecs classiques, depuis la position initiale, en notation anglaise (K, Q, R, B, N). La page la lit aussitôt et la résume en une ligne : `MyUsername - Opponent, *, 5 moves`. Au lieu de coller, vous pouvez ouvrir un fichier `.pgn` par le bouton placé sous la zone : votre navigateur le lit et y place son texte, comme si vous l'aviez collé.
-- **Lichess game** : son adresse, `https://lichess.org/AbCdEfGh` ou `https://lichess.org/game/AbCdEfGh`, ou son identifiant de 8 caractères. Une adresse qui finit par `/white` ou `/black` dit aussi quel camp vous aviez.
+- **Lichess game** : son adresse, `https://lichess.org/AbCdEfGh` ou `https://lichess.org/game/AbCdEfGh`, ou son identifiant de 8 ou 12 caractères. Une adresse qui finit par `/white` ou `/black` dit aussi quel camp vous aviez.
 
-Le résumé sous le PGN est un confort, pas un verdict : le serveur relit la partie, avec des règles plus strictes, et a le dernier mot dans les deux sens. Une partie que la page n'arrive pas à lire peut quand même être envoyée.
+Le résumé sous le PGN est un confort, pas un verdict : le serveur relit la partie, avec ses propres règles, et a le dernier mot dans les deux sens. Une partie que la page n'arrive pas à lire peut quand même être envoyée.
 
 ### Les questions
 
@@ -72,11 +72,11 @@ Ces quatre réponses ne dépendent pas d'une partie : elles sont gardées dans v
 | About this game | |
 |---|---|
 | Scope | les N premiers coups, ou toute la partie |
-| What you want to understand | ce que vous voulez comprendre |
+| What you want to understand | avec vos mots ; laissé ouvert par défaut |
 | Particular context | zeitnot, fatigue, ouverture inconnue, adversaire particulier |
-| Other comments to include in the final PGN | autres commentaires à inclure |
+| Other comments to include in the final PGN | avec vos mots ; aucun par défaut |
 
-Le camp que vous aviez, votre nom, celui de votre adversaire et la cadence de la partie ne sont demandés que si la partie ne les donne pas.
+Le camp que vous aviez, votre nom, celui de votre adversaire et la cadence de la partie ne sont demandés que si la partie ne les donne pas. Un nom est demandé une fois le camp connu : il va dans la balise de ce camp.
 
 ### L'attente
 
@@ -120,7 +120,8 @@ Rien.
 
 - La partie, les réponses et le résultat vivent en mémoire (`/run`), jamais sur un disque, et seulement le temps nécessaire.
 - La page prend le résultat dès que l'analyse est finie, et le fait effacer aussitôt par le serveur.
-- Une analyse dont la page est fermée est arrêtée et effacée en quelques secondes ; une analyse dont la page ne demande plus de nouvelles, au bout de trois minutes.
+- Une analyse dont la page est fermée est arrêtée et effacée en quelques secondes, et son résultat aussi si elle venait de finir ; une analyse dont la page ne demande plus de nouvelles sans un mot, un navigateur planté ou endormi, au bout de trois minutes.
+- Un résultat que sa page ne prend ni ne quitte est effacé au bout de 15 minutes (`result_ttl`).
 - Le journal du service ne nomme ni un coup, ni un joueur, ni une adresse.
 - Ni compte, ni cookie, ni session, ni base de données.
 
@@ -128,7 +129,7 @@ Ce que le serveur web écrit lui-même dans son journal d'accès, une adresse et
 
 ## 4. Installation
 
-Pour un serveur Debian 13 (Trixie) qui fait déjà tourner Apache, ou nginx, avec php-fpm. Elle a aussi été essayée sur Ubuntu 24.04, où toute sa suite de tests passe ; rien d'autre n'est visé. Les étapes, une commande à la fois, sont dans [deploy/INSTALL.fr.md](deploy/INSTALL.fr.md) ; la page est ensuite servie sous `/ianalyze/`. [deploy/uninstall.sh](deploy/uninstall.sh) les défait.
+Pour un serveur Debian 13 (Trixie) qui fait déjà tourner Apache, ou nginx, avec php-fpm. Elle a aussi été essayée sur Ubuntu 24.04, avec Python 3.13, où toute sa suite de tests passe ; rien d'autre n'est visé. Les étapes, une commande à la fois, sont dans [deploy/INSTALL.fr.md](deploy/INSTALL.fr.md) ; la page est ensuite servie sous `/ianalyze/`. [deploy/uninstall.sh](deploy/uninstall.sh) les défait.
 
 Ce qu'il faut :
 

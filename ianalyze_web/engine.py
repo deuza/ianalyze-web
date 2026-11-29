@@ -16,19 +16,13 @@ import chess.pgn
 from .progress import log, step
 from .text import is_regular_file, write_text
 
-#: Installation command of the engine, repeated in the error message.
-STOCKFISH_PACKAGE_CMD = "apt install stockfish"
-
-#: On a game that contains a null move, python-chess writes at each
-#: following position "Not transmitting history with null moves to UCI
-#: engine": it warns that it gives the engine the position alone, without
-#: the move history. The evaluations do not depend on it, and the null
-#: move is already reported in the log and in the summary: this repeated
-#: message is filtered out. The other notices of the library are still
-#: displayed.
-logging.getLogger("chess.engine").addFilter(
-    lambda record: "null moves" not in record.getMessage()
-)
+#: python-chess logs what an engine sends that it cannot read, with the
+#: position, and at each position that follows a null move a notice that
+#: it gives the engine the position alone. Its log goes to the standard
+#: error, which is the journal of the service: nothing of a game belongs
+#: there. What matters reaches the caller as an exception, and the null
+#: move is reported in the log of the collection and in the summary.
+logging.getLogger("chess.engine").setLevel(logging.CRITICAL)
 
 #: Category of a move according to its loss against the engine's first
 #: choice, in centipawns from the point of view of the side to move. 100
@@ -56,7 +50,7 @@ MATE_THRESHOLD = 90000
 DEFAULT_STOCKFISH = shutil.which("stockfish") or "/usr/games/stockfish"
 
 #: Hint for installing the engine, repeated in the error message.
-STOCKFISH_HINT = STOCKFISH_PACKAGE_CMD + ", in /usr/games"
+STOCKFISH_HINT = "apt install stockfish, in /usr/games"
 
 #: Largest search depth accepted. Beyond it, a single position would keep
 #: the engine busy for hours, without adding anything to the analysis of

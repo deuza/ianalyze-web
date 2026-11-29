@@ -23,7 +23,9 @@ The LLM explains, it does not compute: the evaluations come from Stockfish, the 
 
 *The page produces no analysis: it gives the analyst reliable figures, and the prompt makes it stick to them.*
 
-For a same game, the same answers and the same settings, the archive and the prompts are those that the command line of IAnalyze 5.0.1 writes, apart from the lines that name the program and the source of the game (see [docs/TECHNICAL.md](docs/TECHNICAL.md)).
+For the same game, the same answers and the same settings, the archive and the prompts are those that the command line of IAnalyze 5.0.1 writes, apart from what names the program, the source of the game and the settings of the collection (see [docs/TECHNICAL.md](docs/TECHNICAL.md)).
+
+The page, its messages, the archive and the prompt are in English, and the analysis is asked for in English.
 
 ## Contents
 
@@ -43,16 +45,16 @@ For a same game, the same answers and the same settings, the archive and the pro
 
 ## 1. Using the page
 
-The page is made for a desktop browser. Nothing is to be installed on your side, and no account is asked for.
+The page is made for a desktop browser, with JavaScript. Nothing is to be installed on your side, and no account is asked for.
 
 ### The game
 
 Two ways to give it:
 
 - **Paste a PGN**: a single game, in standard chess, from the initial position, in English notation (K, Q, R, B, N). The page reads it at once and sums it up in a line: `MyUsername - Opponent, *, 5 moves`. Instead of pasting, you can open a `.pgn` file with the button below the area: your browser reads it and puts its text there, as if you had pasted it.
-- **Lichess game**: its address, `https://lichess.org/AbCdEfGh` or `https://lichess.org/game/AbCdEfGh`, or its identifier of 8 characters. An address that ends with `/white` or `/black` also tells which side you had.
+- **Lichess game**: its address, `https://lichess.org/AbCdEfGh` or `https://lichess.org/game/AbCdEfGh`, or its identifier of 8 or 12 characters. An address that ends with `/white` or `/black` also tells which side you had.
 
-The summary under the PGN is a comfort, not a verdict: the server reads the game again, with stricter rules, and has the last word in both directions. A game that the page does not manage to read can still be sent.
+The summary under the PGN is a comfort, not a verdict: the server reads the game again, with its own rules, and has the last word in both directions. A game that the page does not manage to read can still be sent.
 
 ### The questions
 
@@ -70,11 +72,11 @@ These four answers do not depend on a game: they are kept in your browser for th
 | About this game | |
 |---|---|
 | Scope | the first N moves, or the whole game |
-| What you want to understand | what you want to understand |
+| What you want to understand | in your own words; left open by default |
 | Particular context | time trouble, fatigue, unknown opening, particular opponent |
-| Other comments to include in the final PGN | other comments to include |
+| Other comments to include in the final PGN | in your own words; none by default |
 
-The side you played, your name, the name of your opponent and the time control of the game are only asked when the game does not give them.
+The side you played, your name, the name of your opponent and the time control of the game are only asked when the game does not give them. A name is asked once the side is known: it goes into the tag of that side.
 
 ### The wait
 
@@ -118,7 +120,8 @@ Nothing.
 
 - The game, the answers and the result live in memory (`/run`), never on a disk, and only as long as they are needed.
 - The page takes the result as soon as the analysis is done, and has the server erase it at once.
-- An analysis whose page is closed is stopped and erased within seconds; one whose page stops asking for news, after three minutes.
+- An analysis whose page is closed is stopped and erased within seconds, and so is its result if it had just ended; one whose page stops asking for news without a word, a browser that crashed or fell asleep, after three minutes.
+- A result that its page neither takes nor leaves is erased after 15 minutes (`result_ttl`).
 - The journal of the service names neither a move, nor a player, nor an address.
 - No account, no cookie, no session, no database.
 
@@ -126,7 +129,7 @@ What the web server itself writes in its access log, an address and a time for e
 
 ## 4. Installation
 
-For a Debian 13 (Trixie) server that already runs Apache, or nginx, with php-fpm. It was also tried on Ubuntu 24.04, where its whole test suite passes; nothing else is aimed at. The steps, one command at a time, are in [deploy/INSTALL.md](deploy/INSTALL.md); the page is then served under `/ianalyze/`. [deploy/uninstall.sh](deploy/uninstall.sh) undoes them.
+For a Debian 13 (Trixie) server that already runs Apache, or nginx, with php-fpm. It was also tried on Ubuntu 24.04, with Python 3.13, where its whole test suite passes; nothing else is aimed at. The steps, one command at a time, are in [deploy/INSTALL.md](deploy/INSTALL.md); the page is then served under `/ianalyze/`. [deploy/uninstall.sh](deploy/uninstall.sh) undoes them.
 
 What it takes:
 

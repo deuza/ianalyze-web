@@ -14,7 +14,8 @@
 #! note     "if CONDITION", "if not CONDITION", "else", "end" keep or
 #! note     remove a passage, "note" is a comment.
 #! note
-#! note The list of the values and conditions is in docs/TECHNICAL.md.
+#! note The list of the values and conditions is in
+#! note ianalyze_web/template.py.
 #! note An unknown marker stops the script before the collection,
 #! note giving the number of the line.
 #! note ===============================================================
@@ -494,8 +495,8 @@ point asks for, give only those:
 #! note many the table marks: asked for "the three costliest errors"
 #! note without being told whose, an LLM gave those of the opponent, and
 #! note an LLM asked for three makes one up when the player made fewer.
-#! note With --stockfish-moves, the weak moves are counted over the
-#! note plies evaluated only: the count is bounded to them.
+#! note With the setting stockfish_moves, the weak moves are counted over
+#! note the plies evaluated only: the count is bounded to them.
 #! if NO_WEAK_MOVE
 #! if PARTIAL_COVERAGE
 1. THE ERRORS OF THE PLAYER: section 3 marks no weak move on their side

@@ -50,19 +50,18 @@ from .collect import (
     raise_on_sigterm,
 )
 from .config import DEFAULT_CONFIG, read_config
-from .explorer import RATE_LIMIT_SEEN
 from .progress import set_sinks
+from .source import RATE_LIMIT_SEEN
 from .text import RE_CONTROLS, write_text
-from .worker import Worker, note
-
-#: Exit codes of "collect".
-EXIT_REFUSED = 3
-EXIT_FAILED = 4
-EXIT_INTERRUPTED = 143
-
-#: Longest message written in the outcome: the worker reads a bounded
-#: file, and the player a bounded message.
-OUTCOME_MESSAGE_MAX = 2000
+from .worker import (
+    EXIT_DONE,
+    EXIT_FAILED,
+    EXIT_INTERRUPTED,
+    EXIT_REFUSED,
+    MESSAGE_MAX,
+    Worker,
+    note,
+)
 
 
 def hide_paths(text: str, folders: list[str], keep_name: bool) -> str:
@@ -156,7 +155,7 @@ def run_collect(options: argparse.Namespace) -> int:
     def outcome(code: int, **fields: object) -> int:
         message = fields.get("message")
         if isinstance(message, str):
-            fields["message"] = message[:OUTCOME_MESSAGE_MAX]
+            fields["message"] = message[:MESSAGE_MAX]
         sys.stdout.write(json.dumps(fields, ensure_ascii=False) + "\n")
         return code
 
@@ -184,9 +183,15 @@ def run_collect(options: argparse.Namespace) -> int:
             pgn=pgn,
             source=request.get("source"),
             prompt_only=request.get("prompt_only", False),
+            resting=options.no_explorer,
         )
     except (AnswerError, Refusal) as err:
-        return outcome(EXIT_REFUSED, status="refused", message=str(err))
+        return outcome(
+            EXIT_REFUSED,
+            status="refused",
+            message=str(err),
+            rate_limited=RATE_LIMIT_SEEN.is_set(),
+        )
     except (ServiceError, SystemExit) as err:
         # SystemExit carries the stop of a check made outside collect():
         # the configuration.
@@ -208,7 +213,7 @@ def run_collect(options: argparse.Namespace) -> int:
             rate_limited=RATE_LIMIT_SEEN.is_set(),
         )
     return outcome(
-        0,
+        EXIT_DONE,
         status="done",
         archive=result.archive.name if result.archive else None,
         prompt=result.prompt.name,
@@ -284,7 +289,7 @@ def main(argv: list[str]) -> int:
     sub.add_argument(
         "--no-explorer",
         action="store_true",
-        help="skips the explorer, whatever the settings say",
+        help="skips the explorer: given by the worker while Lichess rests",
     )
     sub.add_argument(
         "--verbose",

@@ -31,7 +31,7 @@ def archive_folder(folder: pathlib.Path) -> pathlib.Path:
 
     The archive is first written under a temporary name,
     ".<folder>.partial.zip", next to the folder; it only takes its final
-    name once checked. An interruption (Ctrl-C) or a failure therefore
+    name once checked. An interruption (SIGTERM) or a failure therefore
     never leaves a truncated zip under the name of an archive: the
     temporary archive is removed, the working folder stays.
     """

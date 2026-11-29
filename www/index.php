@@ -36,7 +36,7 @@ header('X-Content-Type-Options: nosniff');
 <body>
 
 <header class="page-header">
-    <h1>IAnalyze</h1>
+    <h1>IAnalyze <span aria-hidden="true">&#x1F575;&#xFE0F;</span></h1>
     <p>Gather what an AI needs to analyze your chess game: opening statistics and Stockfish evaluations.</p>
 </header>
 
@@ -90,7 +90,7 @@ header('X-Content-Type-Options: nosniff');
                 <input type="text" name="source" id="source" autocomplete="off" spellcheck="false"
                        maxlength="<?= IAW_ANSWER_MAX ?>"
                        placeholder="https://lichess.org/AbCdEfGh">
-                <p class="hint">The address of the game, or its identifier of 8 characters.</p>
+                <p class="hint">The address of the game, or its identifier of 8 or 12 characters.</p>
             </div>
         </section>
 
@@ -255,7 +255,7 @@ header('X-Content-Type-Options: nosniff');
             </div>
             <p class="message" id="result-message" role="status"></p>
         </section>
-        <p class="warning">
+        <p class="warning" id="result-warning">
             Your result is no longer on the server: it only exists in
             this page. Copy the prompt, and check that the archive is
             saved, before you close or reload it.
