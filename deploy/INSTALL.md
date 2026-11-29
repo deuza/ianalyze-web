@@ -65,15 +65,21 @@ install -o root -g ianalyze-web -m 640 /opt/ianalyze-web/app/deploy/ianalyze-web
 Every setting of that file is commented out, at its default: edit what
 the machine calls for, the depth and the threads first.
 
-The token file belongs to the worker, and holds the token alone, without
-`LICHESS_TOKEN=` and without quotes. Create a token for this application
-only, on <https://lichess.org/account/oauth/token>, once logged in to
-Lichess.
+The opening statistics come from the explorer of Lichess, which only
+answers with a token. Take one: it is free, as is the account on Lichess
+that it needs, and it is created without ticking any permission. Create
+it for this application only, on
+<https://lichess.org/account/oauth/token>, once logged in to Lichess.
+Only the server holds it: the players need no account.
 
-Without a token, leave the file empty and set `enabled = no` under
-`[explorer]` in the settings: the analysis is done without the opening
-statistics, and step 5 is not needed. With `enabled = yes` and an empty
-file, every analysis fails.
+The token file belongs to the worker, and holds the token alone, without
+`LICHESS_TOKEN=` and without quotes.
+
+If you really want none, leave the file empty and set `enabled = no`
+under `[explorer]` in the settings: the analysis is done on the engine
+alone, without the opening statistics, and the catalog of step 5 is not
+needed, only its check. With
+`enabled = yes` and an empty file, every analysis fails.
 
 ```bash
 install -o ianalyze-web -g ianalyze-web -m 600 /dev/null /etc/ianalyze-web/lichess_token
@@ -81,10 +87,6 @@ install -o ianalyze-web -g ianalyze-web -m 600 /dev/null /etc/ianalyze-web/liche
 
 ```bash
 vi /etc/ianalyze-web/lichess_token
-```
-
-```bash
-cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
 ```
 
 ## 5. The catalog of openings
@@ -96,6 +98,21 @@ update the catalog.
 ```bash
 cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
 ```
+
+Then check the whole: the settings, the engine, the token and the catalog.
+
+```bash
+cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
+```
+
+```text
+Configuration read: /etc/ianalyze-web/ianalyze-web.ini
+Stockfish: ready.
+Lichess token: ready.
+Catalog of openings: ready.
+```
+
+A line that does not end with "ready." says what is missing and how to get it. Without a token, the last two lines give way to one that says the explorer is disabled.
 
 ## 6. The web server joins the group of the worker
 
@@ -171,6 +188,13 @@ ln -s /etc/nginx/sites-available/ianalyze-web.conf /etc/nginx/sites-enabled/
 ```bash
 nginx -t && systemctl reload nginx
 ```
+
+### Behind a reverse proxy or a CDN
+
+The web server must then take the address of the visitor from the
+header that the proxy sets, with `mod_remoteip` under Apache or
+`real_ip_header` under nginx: see "The address of the visitor" in
+[docs/TECHNICAL.md](../docs/TECHNICAL.md), section 9.
 
 ## 9. Checks
 

@@ -251,7 +251,7 @@ class Checks(unittest.TestCase):
         for document in (INSTALL, INSTALL_FR):
             outputs = re.findall(r"```text\n(.*?)```", document, re.DOTALL)
             self.assertEqual(
-                outputs[:3],
+                outputs[1:4],
                 [
                     "HTTP/1.1 200 OK\nContent-Security-Policy: %s\n"
                     % policy.group(1),
@@ -259,6 +259,35 @@ class Checks(unittest.TestCase):
                     '{"status":"error","message":"%s"}\n' % refusal.group(1),
                 ],
             )
+
+
+class OwnDocumentation(unittest.TestCase):
+    """The documentation stands on its own: the command-line tool that
+    came first is named once, for the curious, and nothing is explained
+    by sending the reader to it."""
+
+    def test_the_other_repository_is_named_once(self) -> None:
+        root = TESTS.parent
+        link = "github.com/deuza/IAnalyze"
+        for name, count in (
+            ("README.md", 1),
+            ("README.fr.md", 1),
+            ("docs/TECHNICAL.md", 0),
+            ("docs/TECHNICAL.fr.md", 0),
+            ("deploy/INSTALL.md", 0),
+            ("deploy/INSTALL.fr.md", 0),
+        ):
+            with self.subTest(document=name):
+                text = (root / name).read_text(encoding="utf-8")
+                self.assertEqual(text.count(link), count)
+                # The name of this project apart, the word only appears
+                # on the line that names the other tool.
+                lines = [
+                    line
+                    for line in text.replace("IAnalyze-web", "").splitlines()
+                    if "IAnalyze" in line
+                ]
+                self.assertEqual(len(lines), count, lines)
 
 
 class Uninstall(unittest.TestCase):

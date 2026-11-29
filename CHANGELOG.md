@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `check-config` also says whether the engine, the Lichess token and
+  the catalog of openings are there, one line each, and ends with 1 if
+  something is missing: what a collection would only meet at the first
+  analysis. `deploy/INSTALL.md` runs it after the catalog, and shows
+  what it prints.
+- `docs/TECHNICAL.md` describes the collection itself: the checks of
+  the game, the requests to the explorer, the engine, each file of the
+  archive and the prompt templates.
+- What to set on a web server that sits behind a reverse proxy or a
+  CDN, tried with `mod_remoteip` and with `real_ip_header`.
+
+### Changed
+
+- The documentation stands on its own: it no longer sends the reader to
+  the repository of IAnalyze, the command-line tool that came first,
+  which is named once, for the curious.
+- Stockfish is presented as what it is, the one thing nothing works
+  without, and the Lichess token as strongly recommended: free, created
+  without any permission, held by the server alone.
+
+### Added
+
 - The detective of the icon next to the title of the page.
 - The deposit and the requests for news give up after a delay, 60 and
   30 seconds, as the fetch of the archive already did: the page says

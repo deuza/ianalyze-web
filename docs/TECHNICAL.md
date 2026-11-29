@@ -39,7 +39,7 @@ index.php, app.js  -->  submit.php   --writes-->  /run/ianalyze-web/incoming/
 | the page | `www/index.php`, `app.js`, `style.css` | the browser | the form, the wait, the result |
 | the web front | `www/*.php`, `www/lib/` | the user of php-fpm | drops the request, reads the state and the result |
 | the worker | `ianalyze_web/worker.py` | `ianalyze-web` | takes the request, runs the collection, watches over it, erases |
-| the collection | `ianalyze_web/collect.py` and the modules it calls | `ianalyze-web` | what IAnalyze does for one game |
+| the collection | `ianalyze_web/collect.py` and the modules it calls | `ianalyze-web` | everything that is done for one game |
 
 The web front never runs the engine and never reads the Lichess token. The worker never listens on the network. The two only meet in the exchange directory.
 
@@ -180,7 +180,7 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 
 ## 7. The collection
 
-`ianalyze_web/` is `ianalyze.py`, version 5.0.1 of IAnalyze, cut into modules once and for all. The two repositories do not follow each other.
+`ianalyze_web/` reads one game, queries the explorer, runs the engine, then writes the summary, the archive and the prompt. It analyses nothing itself: it gathers.
 
 | Module | Content |
 |---|---|
@@ -200,26 +200,105 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 | `progress.py` | log lines and steps, sent to a sink chosen by the caller |
 | `worker.py`, `__main__.py` | the worker, the command line |
 
-How the game is checked, how the explorer is queried and how a prompt template is written are described in the technical documentation of [IAnalyze](https://github.com/deuza/IAnalyze), version 5.0.1; what changed since is listed below.
+Two failures are told apart: `Refusal`, whose message is meant for the player and shown in the page, and `ServiceError`, meant for the administrator and written in the journal. A prompt that cannot be written fails the whole collection.
 
-**What differs from IAnalyze:**
+### The game and its checks
 
-- The answers come from a form, all at once: there is no terminal, no settings file of the player, no question asked again. An empty field is a default, as the Enter key was.
-- The settings come from the server, never from the player.
-- A pasted game is named `game` in the name of the archive, and its source reads `pasted PGN`.
-- Lichess is not asked a second time after an HTTP 429, from its explorer or from the export of a game, and two games are never fetched in a row without a pause.
-- The address `https://lichess.org/game/<identifier>`, the one that Lichess writes in the Site tag of its games, is accepted. An address that ends with `/white` or `/black` gives the side of the player when neither the tags nor the answers do.
-- Dots alone between the moves, `1.e4 . c6`, are accepted, as python-chess reads them.
-- A prompt that cannot be written fails the whole collection.
-- The prompt reads "Prompt produced by ianalyze-web". `summary.md` and the prompt keep the option names of IAnalyze, `--min-moves` or `--stockfish-moves` for example: each is the setting of the same name here, with underscores. The prompt describes that file, and the two must not diverge.
-- `collection.json` keeps the option names of IAnalyze too, without the options that do not exist here, `output_dir` or `settings` for example. Of each path of the server, the token file, the catalog and the engine, it only carries the last component, and `summary.md` names the engine the same way: the player learns which engine ran, not where the server keeps it.
-- When the explorer is not queried, `summary.md` says "disabled in the configuration of the server", or "left alone after an HTTP 429 of Lichess" during the rest that follows one, where IAnalyze wrote "disabled by --no-explorer".
-- The name of the opponent, when the player gives it, fills an empty tag whichever way the side was found; IAnalyze only did so for a side declared by the player.
-- The templates only know the eleven conditions that they test, `PROMPT_CONDITIONS` in `ianalyze_web/template.py`: `STOCKFISH`, `MASTERS_DATABASE`, `RATING_DECLARED` and `ANSWERS` are gone, with the branch of the full template for a collection without the answers of the player. A template that tests one of them stops the collection. The prompts rendered are those of IAnalyze all the same.
-- Only Debian is aimed at: what was specific to macOS is gone.
-- Two failures are told apart: `Refusal`, whose message is meant for the player, and `ServiceError`, meant for the administrator.
+**The answers** come from the form, all at once. An empty field is a default. The settings come from the server, never from the player.
 
-`verify-analysis.py`, the checker of IAnalyze, is not part of this repository.
+**A Lichess game** is given by its address or by its identifier, exactly 8 or 12 alphanumeric characters. An address must target lichess.org and carry the identifier at the head of its path, or after `/game/`, `/embed/game/`, `/embed/` or `/game/export/`; `https://lichess.org/game/<identifier>` is the form that Lichess writes in the Site tag of its games. An address that ends with `/white` or `/black` gives the side of the player when neither the tags nor the answers do. Another host, or another page of the site (study, analysis, puzzles), is refused without anything being sent to Lichess. The game is downloaded from `https://lichess.org/game/export/<identifier>`, which requires no token.
+
+**A PGN** must hold a single game of standard chess, from the initial position: several games, or a FEN tag, are refused. A result repeated at the end of the text is not a second game. A pasted game is named `game` in the name of the archive, and its source reads `pasted PGN`.
+
+The notation is checked before python-chess reads the game, because python-chess refuses nothing: it silently skips what it does not know. The moves must be written in English notation, K, Q, R, B, N: in another language, "Cf3" would be read "f3", and the analysis would be about another game. Allowed outside the comments: the tags, alone on their line and before the moves, the move numbers, the moves, dots alone between them (`1.e4 . c6`), the null move `--`, the NAGs, the annotation signs, the parentheses of the variations and the result. Refused, with the first word that was not understood: a comment or a variation that is never closed, free text outside the braces, a malformed tag line, a null move played in check. An illegal move is refused too, and named: python-chess would stop reading there, and the game would be analysed truncated.
+
+**The side of the player** comes from the usernames compared with the White and Black tags, otherwise from the answer, otherwise from the address. A name given for the player or for the opponent fills an empty tag, never a tag that already holds a name; the game is then rewritten with its new tags.
+
+### The explorer
+
+One request per ply, to `https://explorer.lichess.org/lichess` or `https://explorer.lichess.org/masters` according to `database`. The position is given by the moves played since the start (`play`, in UCI notation), with `moves=256` and `topGames=0`; the `lichess` database also receives `variant=standard`, `speeds`, `ratings`, `since=2017-01` and `recentGames=0`. Each request carries the agent header `ianalyze-web/<version> (+https://github.com/deuza/ianalyze-web)` and the token, in the Authorization header. Each answer is kept as it is in `explorer/NNN-<uci>.json`: it is the answer about the position before that move.
+
+The collection waits `pause` seconds between two requests. It queries the position before each move, which gives the rank and the frequency of the move really played, and stops, in this order of testing:
+
+1. on an HTTP error, an unusable answer or a position missing from the database
+2. on a sample smaller than `min_games`
+3. on an exit from theory, outside the first `min_moves` moves
+4. at the cap of `max_plies`, or at the end of the game
+
+With `exhaustive`, only the first and the last apply.
+
+A null move stops the querying too. Whatever stops it, the collection goes on: the table of the explorer ends there, and the engine evaluates the whole game. Only an HTTP 401, a refused token, stops everything.
+
+**Exit from theory.** A move is rare when it is played in less than `min_frequency` percent of the games of the position. A rare move is an exit from theory if it leads to a position missing from the catalog of openings; if it stays within a line that the catalog knows, it is not one. The first exit is always noted.
+
+**The catalog** comes from the five files `a.tsv` to `e.tsv` of the repository [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), fetched without a token. `install-catalog` replays each line with python-chess and writes the index `catalog.tsv` under a temporary name, then renames it: a collection started during an update reads the old index or the new one, never a mix. A position is identified by its EPD. The catalog also counts the intermediate positions of the named lines. It says "known", never "good". A missing, damaged or truncated index stops the collection.
+
+### The engine
+
+Stockfish is driven over the UCI protocol, through python-chess. It is started twice: before the collection, to read the bounds that it announces for `Threads`, `Hash` and `MultiPV`, so that a value out of bounds is refused at once; then for the analysis, each position up to `depth`. If the move played is not among the best moves, a second search, restricted to that move, gives it an evaluation.
+
+- **The evaluation** is given from White's point of view, in pawns: `+0.35`. A mate reads `#+2`, White mates in two moves, or `#-1`. It is counted after the move played.
+- **The loss** is what the move played loses against the first choice of the engine, in centipawns, from the point of view of the side to move. **The category** follows it: inaccuracy from 50, mistake from 100, blunder from 300.
+- **A negative loss** is not a fault: the move played, evaluated apart, comes out slightly above the first one, and the two are worth the same.
+- **The mates** are not counted in centipawns: a move that misses a mate or concedes one carries the loss "mate" and the category "blunder".
+- **W/D/L** gives the chances of win, draw and loss of White according to the model of Stockfish, in whole percentages whose sum is 100: a trend, not a probability between human players.
+- **A null move** is not evaluated: its line keeps the best moves of the position.
+
+With several threads, two analyses of the same position do not give exactly the same figures: two collections of the same game may differ by a few centipawns.
+
+### The archive
+
+`analysis-<label>-<YYYYMMDD-HHMMSS>.zip`, the label being `game` for a pasted game or the Lichess identifier. It is written under a temporary name, checked, then renamed: an archive present under its final name is complete. The prompt, `analysis-<label>-<YYYYMMDD-HHMMSS>.prompt.txt`, is written next to it, not inside.
+
+| File | Content |
+|---|---|
+| `summary.md` | the summary, which the analyst reads first |
+| `game.pgn` | the game, in UTF-8, its tags filled in if need be |
+| `game-original.pgn` | the text given, when tags were filled in |
+| `context.md` | the answers of the player |
+| `explorer/NNN-<uci>.json` | one raw answer per ply queried; missing when the explorer was not queried |
+| `stockfish/evaluations.json` | the complete evaluations of the engine, whole variations |
+| `collection.json` | the exact parameters of the collection, without the token |
+
+**`summary.md`**, section by section:
+
+| Section | Content |
+|---|---|
+| Analysis instructions | `context.md`, the answers of the player |
+| 1. Headers and moves of the game | headers, main line, phase markers (castling, queens, entry into the endgame) |
+| 2. Explorer of the ... database, exit from theory | filters, thresholds, table, first exit; or the reason why the explorer was not queried, "disabled in the configuration of the server" or "left alone after an HTTP 429 of Lichess" |
+| 3. Stockfish evaluations | one line per ply: move played, evaluation, W/D/L, loss, category, the three best moves |
+| 3a. Principal variations of the engine | the variations, cut at `pv_length` plies |
+| 3b. Mistakes and blunders by side | with the FEN of each position |
+| 4. Positions with an unusable sample | where the database says nothing more, or the ply of a null move |
+| 5. Raw data of the archive | the content of the zip, and the encoding of the PGN if it was converted |
+
+Under the table of section 3, a line "Result and final evaluation contradict each other" appears when the side declared the winner is clearly worse after the last move, by at least 300 centipawns: the game was not decided on the board, and the analyst must say so.
+
+`summary.md` and the prompt name some settings in the form of command-line options, `--min-moves` or `--stockfish-moves` for example: each is the setting of the same name, with underscores, in the settings file. The prompt describes that file word for word, and the two must not diverge.
+
+**`collection.json`** carries the settings of the collection under their names, plus these keys:
+
+| Key | Content |
+|---|---|
+| `source` | `pasted PGN`, or the Lichess address or identifier given |
+| `usernames` | the usernames given by the player |
+| `prompt_only` | true for the route of the short prompt |
+| `no_explorer` | true when the explorer is disabled in the settings |
+| `token_present` | true if a token was read. The token itself never appears |
+| `catalog_used` | the description of the catalog: date, number of lines and of positions |
+| `side` | the side of the player, where it comes from, and the tags filled in |
+| `context_collected` | always true here: the answers come with the request |
+| `pgn_encoding`, `pgn_remarks` | how the PGN was decoded |
+| `prompt_written` | the name of the prompt |
+
+Of each path of the server, the token file, the catalog and the engine, it only carries the last component, and `summary.md` names the engine the same way: the player learns which engine ran, not where the server keeps it.
+
+**`stockfish/evaluations.json`** is a list, one object per ply: `ply`, `move_number`, `side_to_move`, `fen` (the position before the move), `played`, `best` (the best moves, in order), `cp_loss` and `category`. `played` and each element of `best` carry `san`, `uci`, `score`, `value_for_side` (centipawns from the point of view of the side to move, a mate in n moves being worth 100000 - n), `depth`, `pv_san`, `pv_uci` and `wdl` (per thousand). For a null move, `played` carries `not_evaluated`.
+
+### The prompt templates
+
+`ianalyze_web/templates/prompt-template.txt` gives the prompt that goes with the archive, `prompt-only-template.txt` the short prompt that carries the game and the table of the engine itself. A line that starts with `#!` is a directive, never copied: `#! note` for a remark, `#! if NAME`, `#! else` and `#! end` for a part kept or left out, which may be nested. A value is written between double braces, `{{DEPTH}}`. The templates only know the eleven conditions that they test and the values listed beside them, `PROMPT_CONDITIONS` and `PROMPT_VALUES` in `ianalyze_web/template.py`: an unknown name stops the collection before it starts, and a test checks that no condition is known without being used.
 
 ## 8. Settings
 
@@ -228,6 +307,8 @@ How the game is checked, how the explorer is queried and how a prompt template i
 ```bash
 cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
 ```
+
+The command reads the file, then says whether the engine is there and answers within its bounds and, when the explorer is enabled, whether the token and the catalog are readable: one line each, and an exit code of 1 if something is missing. A collection makes the same checks before it starts, but the page only tells the player that the server could not complete the analysis.
 
 [deploy/ianalyze-web.ini](../deploy/ianalyze-web.ini) lists every setting, with its default and its role. The sections:
 
@@ -284,7 +365,7 @@ The size of a request is bounded by PHP, `post_max_size` first, then `submit.php
 
 **What an abuser can do.** The form is public, and an analysis costs processor time and requests to Lichess under the token of the server. One visitor can keep the single slot busy by sending games one after the other. The bounds are `max_game_plies`, `job_timeout`, the single slot, the pause between two games fetched from Lichess, and the stop at the first HTTP 429. Nothing is kept about the visitors that would allow more: the address of a request stays in the request while it is served, in memory (`/run`), then in the memory of the worker as long as its result waits, to erase the previous result of the same address.
 
-**The address of the visitor** is the one that PHP sees. Behind a reverse proxy or a CDN that hides it, every visitor has the address of the proxy, and each deposit erases the result that the previous one had not fetched yet: the front must see the real address of its visitors. An identifier appears in the access log of the web server, in the address of `status.php` and `download.php`, for as long as the server keeps such a log: it names no game, and opens nothing once the analysis is erased.
+**The address of the visitor** is the one that PHP sees. It is not part of the identifier, which is random: it only serves to keep one waiting result per visitor, a new deposit erasing the result that the same address had not fetched yet. Behind a reverse proxy or a CDN, every visitor has the address of the proxy, and the deposit of one erases the waiting result of another. The page takes its result within a second, so the harm is small, but the remedy costs two lines: the web server takes the address from the header that the proxy sets, with `mod_remoteip` under Apache (`RemoteIPHeader X-Forwarded-For` and `RemoteIPInternalProxy` followed by the address of the proxy) or with `set_real_ip_from` and `real_ip_header` under nginx. Tried with nginx 1.24.0 as the proxy, in front of Apache 2.4.58 then of nginx: without these lines the result of the first visitor is erased by the deposit of the second, with them it is kept. Only name there a proxy that you run or trust: a header accepted from anyone lets a visitor choose the address under which it is counted. An identifier appears in the access log of the web server, in the address of `status.php` and `download.php`, for as long as the server keeps such a log: it names no game, and opens nothing once the analysis is erased.
 
 ## 10. Tests
 

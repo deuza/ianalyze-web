@@ -39,7 +39,7 @@ index.php, app.js  -->  submit.php   --écrit--->  /run/ianalyze-web/incoming/
 | la page | `www/index.php`, `app.js`, `style.css` | le navigateur | le formulaire, l'attente, le résultat |
 | le front web | `www/*.php`, `www/lib/` | l'utilisateur de php-fpm | dépose la demande, lit l'état et le résultat |
 | le worker | `ianalyze_web/worker.py` | `ianalyze-web` | prend la demande, lance la collecte, la surveille, efface |
-| la collecte | `ianalyze_web/collect.py` et les modules qu'il appelle | `ianalyze-web` | ce que fait IAnalyze pour une partie |
+| la collecte | `ianalyze_web/collect.py` et les modules qu'il appelle | `ianalyze-web` | tout ce qui se fait pour une partie |
 
 Le front web ne lance jamais le moteur et ne lit jamais le jeton Lichess. Le worker n'écoute jamais le réseau. Les deux ne se rencontrent que dans le dossier d'échange.
 
@@ -180,7 +180,7 @@ Trois vues, le formulaire, l'attente et le résultat, une seule visible à la fo
 
 ## 7. La collecte
 
-`ianalyze_web/`, c'est `ianalyze.py`, version 5.0.1 d'IAnalyze, découpé en modules une fois pour toutes. Les deux dépôts ne se suivent pas.
+`ianalyze_web/` lit une partie, interroge l'explorateur, fait tourner le moteur, puis écrit le résumé, l'archive et le prompt. Il n'analyse rien lui-même : il rassemble.
 
 | Module | Contenu |
 |---|---|
@@ -200,26 +200,105 @@ Trois vues, le formulaire, l'attente et le résultat, une seule visible à la fo
 | `progress.py` | lignes de journal et étapes, envoyées à un puits choisi par l'appelant |
 | `worker.py`, `__main__.py` | le worker, la ligne de commande |
 
-Comment la partie est contrôlée, comment l'explorateur est interrogé et comment s'écrit un modèle de prompt est décrit dans la documentation technique d'[IAnalyze](https://github.com/deuza/IAnalyze), version 5.0.1 ; ce qui a changé depuis est listé ci-dessous.
+Deux pannes sont distinguées : `Refusal`, dont le message est destiné au joueur et affiché dans la page, et `ServiceError`, destiné à l'administrateur et écrit au journal. Un prompt qui ne peut pas être écrit fait échouer toute la collecte.
 
-**Ce qui diffère d'IAnalyze :**
+### La partie et ses contrôles
 
-- Les réponses viennent d'un formulaire, toutes à la fois : il n'y a ni terminal, ni fichier de réglages du joueur, ni question reposée. Un champ vide est une valeur par défaut, comme l'était la touche Entrée.
-- Les réglages viennent du serveur, jamais du joueur.
-- Une partie collée s'appelle `game` dans le nom de l'archive, et sa source se lit `pasted PGN`.
-- Lichess n'est pas sollicité une seconde fois après un HTTP 429, de son explorateur ou de l'export d'une partie, et deux parties ne sont jamais téléchargées d'affilée sans pause.
-- L'adresse `https://lichess.org/game/<identifiant>`, celle que Lichess écrit dans la balise Site de ses parties, est acceptée. Une adresse qui finit par `/white` ou `/black` donne le camp du joueur quand ni les balises ni les réponses ne le font.
-- Des points seuls entre les coups, `1.e4 . c6`, sont acceptés, comme python-chess les lit.
-- Un prompt qui ne peut pas être écrit fait échouer toute la collecte.
-- Le prompt dit "Prompt produced by ianalyze-web". `summary.md` et le prompt gardent les noms d'options d'IAnalyze, `--min-moves` ou `--stockfish-moves` par exemple : chacun est ici le réglage du même nom, avec des tirets bas. Le prompt décrit ce fichier, et les deux ne doivent pas diverger.
-- `collection.json` garde aussi les noms d'options d'IAnalyze, sans les options qui n'existent pas ici, `output_dir` ou `settings` par exemple. De chaque chemin du serveur, le fichier du jeton, le catalogue et le moteur, il ne porte que le dernier composant, et `summary.md` nomme le moteur de la même façon : le joueur apprend quel moteur a tourné, pas où le serveur le range.
-- Quand l'explorateur n'est pas interrogé, `summary.md` dit "disabled in the configuration of the server", ou "left alone after an HTTP 429 of Lichess" pendant le repos qui suit un 429, là où IAnalyze écrivait "disabled by --no-explorer".
-- Le nom de l'adversaire, quand le joueur le donne, remplit une balise vide quelle que soit la façon dont le camp a été trouvé ; IAnalyze ne le faisait que pour un camp déclaré par le joueur.
-- Les modèles ne connaissent que les onze conditions qu'ils testent, `PROMPT_CONDITIONS` dans `ianalyze_web/template.py` : `STOCKFISH`, `MASTERS_DATABASE`, `RATING_DECLARED` et `ANSWERS` ont disparu, avec la branche du modèle complet pour une collecte sans les réponses du joueur. Un modèle qui teste l'une d'elles arrête la collecte. Les prompts rendus restent ceux d'IAnalyze.
-- Seule Debian est visée : ce qui était propre à macOS a disparu.
-- Deux pannes sont distinguées : `Refusal`, dont le message est destiné au joueur, et `ServiceError`, destiné à l'administrateur.
+**Les réponses** viennent du formulaire, toutes à la fois. Un champ vide est une valeur par défaut. Les réglages viennent du serveur, jamais du joueur.
 
-`verify-analysis.py`, le vérificateur d'IAnalyze, ne fait pas partie de ce dépôt.
+**Une partie Lichess** est donnée par son adresse ou par son identifiant, exactement 8 ou 12 caractères alphanumériques. Une adresse doit viser lichess.org et porter l'identifiant en tête de son chemin, ou après `/game/`, `/embed/game/`, `/embed/` ou `/game/export/` ; `https://lichess.org/game/<identifiant>` est la forme que Lichess écrit dans la balise Site de ses parties. Une adresse qui finit par `/white` ou `/black` donne le camp du joueur quand ni les balises ni les réponses ne le donnent. Un autre hôte, ou une autre page du site (étude, analyse, problèmes), est refusé sans que rien soit envoyé à Lichess. La partie est téléchargée depuis `https://lichess.org/game/export/<identifiant>`, qui ne demande aucun jeton.
+
+**Un PGN** doit contenir une seule partie d'échecs standard, depuis la position initiale : plusieurs parties, ou une balise FEN, sont refusées. Un résultat répété à la fin du texte n'est pas une seconde partie. Une partie collée s'appelle `game` dans le nom de l'archive, et sa source se lit `pasted PGN`.
+
+La notation est contrôlée avant que python-chess lise la partie, parce que python-chess ne refuse rien : il saute sans rien dire ce qu'il ne connaît pas. Les coups doivent être écrits en notation anglaise, K, Q, R, B, N : dans une autre langue, "Cf3" serait lu "f3", et l'analyse porterait sur une autre partie. Admis hors des commentaires : les balises, seules sur leur ligne et avant les coups, les numéros de coups, les coups, des points seuls entre eux (`1.e4 . c6`), le coup nul `--`, les NAG, les signes d'annotation, les parenthèses des variantes et le résultat. Refusés, avec le premier mot qui n'a pas été compris : un commentaire ou une variante jamais refermés, du texte libre hors des accolades, une ligne de balise mal formée, un coup nul joué en échec. Un coup illégal est refusé aussi, et nommé : python-chess cesserait de lire à cet endroit, et la partie serait analysée tronquée.
+
+**Le camp du joueur** vient des pseudos comparés aux balises White et Black, sinon de la réponse, sinon de l'adresse. Un nom donné pour le joueur ou pour l'adversaire remplit une balise vide, jamais une balise qui porte déjà un nom ; la partie est alors réécrite avec ses nouvelles balises.
+
+### L'explorateur
+
+Une requête par demi-coup, vers `https://explorer.lichess.org/lichess` ou `https://explorer.lichess.org/masters` selon `database`. La position est donnée par les coups joués depuis le début (`play`, en notation UCI), avec `moves=256` et `topGames=0` ; la base `lichess` reçoit aussi `variant=standard`, `speeds`, `ratings`, `since=2017-01` et `recentGames=0`. Chaque requête porte l'en-tête d'agent `ianalyze-web/<version> (+https://github.com/deuza/ianalyze-web)` et le jeton, dans l'en-tête Authorization. Chaque réponse est gardée telle quelle dans `explorer/NNN-<uci>.json` : c'est la réponse sur la position d'avant ce coup.
+
+La collecte attend `pause` secondes entre deux requêtes. Elle interroge la position d'avant chaque coup, ce qui donne le rang et la fréquence du coup réellement joué, et s'arrête, dans cet ordre de test :
+
+1. sur une erreur HTTP, une réponse inutilisable ou une position absente de la base
+2. sur un échantillon plus petit que `min_games`
+3. sur une sortie de théorie, hors des `min_moves` premiers coups
+4. au plafond de `max_plies`, ou à la fin de la partie
+
+Avec `exhaustive`, seuls le premier et le dernier s'appliquent.
+
+Un coup nul arrête aussi l'interrogation. Quoi qui l'arrête, la collecte continue : le tableau de l'explorateur s'arrête là, et le moteur évalue toute la partie. Seul un HTTP 401, un jeton refusé, arrête tout.
+
+**Sortie de théorie.** Un coup est rare quand il est joué dans moins de `min_frequency` pour cent des parties de la position. Un coup rare est une sortie de théorie s'il mène à une position absente du catalogue d'ouvertures ; s'il reste dans une ligne que le catalogue connaît, ce n'en est pas une. La première sortie est toujours notée.
+
+**Le catalogue** vient des cinq fichiers `a.tsv` à `e.tsv` du dépôt [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), récupérés sans jeton. `install-catalog` rejoue chaque ligne avec python-chess et écrit l'index `catalog.tsv` sous un nom temporaire, puis le renomme : une collecte lancée pendant une mise à jour lit l'ancien index ou le nouveau, jamais un mélange. Une position est identifiée par son EPD. Le catalogue compte aussi les positions intermédiaires des lignes nommées. Il dit "connu", jamais "bon". Un index absent, abîmé ou tronqué arrête la collecte.
+
+### Le moteur
+
+Stockfish est piloté par le protocole UCI, à travers python-chess. Il est lancé deux fois : avant la collecte, pour lire les bornes qu'il annonce pour `Threads`, `Hash` et `MultiPV`, afin qu'une valeur hors bornes soit refusée tout de suite ; puis pour l'analyse, chaque position jusqu'à `depth`. Si le coup joué n'est pas parmi les meilleurs coups, une seconde recherche, restreinte à ce coup, lui donne une évaluation.
+
+- **L'évaluation** est donnée du point de vue des Blancs, en pions : `+0.35`. Un mat se lit `#+2`, les Blancs matent en deux coups, ou `#-1`. Il est compté après le coup joué.
+- **La perte** est ce que le coup joué perd par rapport au premier choix du moteur, en centipions, du point de vue du camp au trait. **La catégorie** la suit : imprécision à partir de 50, erreur à partir de 100, gaffe à partir de 300.
+- **Une perte négative** n'est pas une faute : le coup joué, évalué à part, ressort légèrement au-dessus du premier, et les deux se valent.
+- **Les mats** ne sont pas comptés en centipions : un coup qui manque un mat ou en concède un porte la perte "mate" et la catégorie "blunder".
+- **W/D/L** donne les chances de gain, de nulle et de perte des Blancs selon le modèle de Stockfish, en pourcentages entiers dont la somme fait 100 : une tendance, pas une probabilité entre joueurs humains.
+- **Un coup nul** n'est pas évalué : sa ligne garde les meilleurs coups de la position.
+
+Avec plusieurs fils, deux analyses de la même position ne donnent pas exactement les mêmes chiffres : deux collectes de la même partie peuvent différer de quelques centipions.
+
+### L'archive
+
+`analysis-<label>-<YYYYMMDD-HHMMSS>.zip`, le label étant `game` pour une partie collée ou l'identifiant Lichess. Elle est écrite sous un nom temporaire, vérifiée, puis renommée : une archive présente sous son nom final est complète. Le prompt, `analysis-<label>-<YYYYMMDD-HHMMSS>.prompt.txt`, est écrit à côté, pas dedans.
+
+| Fichier | Contenu |
+|---|---|
+| `summary.md` | le résumé, que l'analyste lit en premier |
+| `game.pgn` | la partie, en UTF-8, ses balises complétées au besoin |
+| `game-original.pgn` | le texte donné, quand des balises ont été complétées |
+| `context.md` | les réponses du joueur |
+| `explorer/NNN-<uci>.json` | une réponse brute par demi-coup interrogé ; absent quand l'explorateur n'a pas été interrogé |
+| `stockfish/evaluations.json` | les évaluations complètes du moteur, variantes entières |
+| `collection.json` | les paramètres exacts de la collecte, sans le jeton |
+
+**`summary.md`**, section par section :
+
+| Section | Contenu |
+|---|---|
+| Analysis instructions | `context.md`, les réponses du joueur |
+| 1. Headers and moves of the game | en-têtes, ligne principale, repères de phase (roques, dames, entrée en finale) |
+| 2. Explorer of the ... database, exit from theory | filtres, seuils, tableau, première sortie ; ou la raison pour laquelle l'explorateur n'a pas été interrogé, "disabled in the configuration of the server" ou "left alone after an HTTP 429 of Lichess" |
+| 3. Stockfish evaluations | une ligne par demi-coup : coup joué, évaluation, W/D/L, perte, catégorie, les trois meilleurs coups |
+| 3a. Principal variations of the engine | les variantes, coupées à `pv_length` demi-coups |
+| 3b. Mistakes and blunders by side | avec le FEN de chaque position |
+| 4. Positions with an unusable sample | là où la base ne dit plus rien, ou le demi-coup d'un coup nul |
+| 5. Raw data of the archive | le contenu du zip, et l'encodage du PGN s'il a été converti |
+
+Sous le tableau de la section 3, une ligne "Result and final evaluation contradict each other" apparaît quand le camp déclaré vainqueur est nettement moins bien après le dernier coup, d'au moins 300 centipions : la partie ne s'est pas décidée sur l'échiquier, et l'analyste doit le dire.
+
+`summary.md` et le prompt nomment certains réglages sous la forme d'options de ligne de commande, `--min-moves` ou `--stockfish-moves` par exemple : chacun est le réglage du même nom, avec des tirets bas, dans le fichier de réglages. Le prompt décrit ce fichier mot pour mot, et les deux ne doivent pas diverger.
+
+**`collection.json`** porte les réglages de la collecte sous leurs noms, plus ces clés :
+
+| Clé | Contenu |
+|---|---|
+| `source` | `pasted PGN`, ou l'adresse ou l'identifiant Lichess donné |
+| `usernames` | les pseudos donnés par le joueur |
+| `prompt_only` | vrai pour la voie du prompt court |
+| `no_explorer` | vrai quand l'explorateur est désactivé dans les réglages |
+| `token_present` | vrai si un jeton a été lu. Le jeton lui-même n'apparaît jamais |
+| `catalog_used` | la description du catalogue : date, nombre de lignes et de positions |
+| `side` | le camp du joueur, d'où il vient, et les balises complétées |
+| `context_collected` | toujours vrai ici : les réponses viennent avec la demande |
+| `pgn_encoding`, `pgn_remarks` | comment le PGN a été décodé |
+| `prompt_written` | le nom du prompt |
+
+De chaque chemin du serveur, le fichier du jeton, le catalogue et le moteur, il ne porte que le dernier composant, et `summary.md` nomme le moteur de la même façon : le joueur apprend quel moteur a tourné, pas où le serveur le range.
+
+**`stockfish/evaluations.json`** est une liste, un objet par demi-coup : `ply`, `move_number`, `side_to_move`, `fen` (la position d'avant le coup), `played`, `best` (les meilleurs coups, dans l'ordre), `cp_loss` et `category`. `played` et chaque élément de `best` portent `san`, `uci`, `score`, `value_for_side` (centipions du point de vue du camp au trait, un mat en n coups valant 100000 - n), `depth`, `pv_san`, `pv_uci` et `wdl` (pour mille). Pour un coup nul, `played` porte `not_evaluated`.
+
+### Les modèles de prompt
+
+`ianalyze_web/templates/prompt-template.txt` donne le prompt qui accompagne l'archive, `prompt-only-template.txt` le prompt court qui porte lui-même la partie et le tableau du moteur. Une ligne qui commence par `#!` est une directive, jamais copiée : `#! note` pour une remarque, `#! if NOM`, `#! else` et `#! end` pour une partie gardée ou écartée, qui peuvent s'imbriquer. Une valeur s'écrit entre doubles accolades, `{{DEPTH}}`. Les modèles ne connaissent que les onze conditions qu'ils testent et les valeurs listées à côté, `PROMPT_CONDITIONS` et `PROMPT_VALUES` dans `ianalyze_web/template.py` : un nom inconnu arrête la collecte avant qu'elle commence, et un test vérifie qu'aucune condition n'est connue sans être employée.
 
 ## 8. Réglages
 
@@ -228,6 +307,8 @@ Comment la partie est contrôlée, comment l'explorateur est interrogé et comme
 ```bash
 cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
 ```
+
+La commande lit le fichier, puis dit si le moteur est là et répond dans ses bornes et, quand l'explorateur est activé, si le jeton et le catalogue sont lisibles : une ligne chacun, et un code de retour 1 s'il manque quelque chose. Une collecte fait les mêmes contrôles avant de commencer, mais la page dit seulement au joueur que le serveur n'a pas pu finir l'analyse.
 
 [deploy/ianalyze-web.ini](../deploy/ianalyze-web.ini) liste chaque réglage, avec son défaut et son rôle. Les sections :
 
@@ -284,7 +365,7 @@ La taille d'une requête est bornée par PHP, `post_max_size` d'abord, puis `sub
 
 **Ce que peut faire un abuseur.** Le formulaire est public, et une analyse coûte du temps de processeur et des requêtes à Lichess sous le jeton du serveur. Un visiteur peut tenir l'emplacement unique occupé en envoyant des parties l'une après l'autre. Les bornes sont `max_game_plies`, `job_timeout`, l'emplacement unique, la pause entre deux parties téléchargées chez Lichess, et l'arrêt au premier HTTP 429. Rien n'est gardé sur les visiteurs qui permettrait davantage : l'adresse d'une requête reste dans la demande tant qu'elle est servie, en mémoire (`/run`), puis dans la mémoire du worker tant que son résultat attend, pour effacer le résultat précédent de la même adresse.
 
-**L'adresse du visiteur** est celle que PHP voit. Derrière un proxy inverse ou un CDN qui la cache, chaque visiteur a l'adresse du proxy, et chaque dépôt efface le résultat que le précédent n'avait pas encore pris : le front doit voir la vraie adresse de ses visiteurs. Un identifiant apparaît dans le journal d'accès du serveur web, dans l'adresse de `status.php` et de `download.php`, tant que le serveur garde un tel journal : il ne nomme aucune partie, et n'ouvre plus rien une fois l'analyse effacée.
+**L'adresse du visiteur** est celle que PHP voit. Elle n'entre pas dans l'identifiant, qui est aléatoire : elle sert seulement à ne garder qu'un résultat en attente par visiteur, un nouveau dépôt effaçant le résultat que la même adresse n'avait pas encore pris. Derrière un proxy inverse ou un CDN, chaque visiteur a l'adresse du proxy, et le dépôt de l'un efface le résultat en attente d'un autre. La page prend son résultat en une seconde, la gêne est donc faible, mais le remède coûte deux lignes : le serveur web prend l'adresse dans l'en-tête que pose le proxy, avec `mod_remoteip` sous Apache (`RemoteIPHeader X-Forwarded-For` et `RemoteIPInternalProxy` suivi de l'adresse du proxy) ou avec `set_real_ip_from` et `real_ip_header` sous nginx. Essayé avec nginx 1.24.0 en proxy, devant Apache 2.4.58 puis devant nginx : sans ces lignes le résultat du premier visiteur est effacé par le dépôt du second, avec elles il est gardé. N'y nommez qu'un proxy que vous tenez ou auquel vous vous fiez : un en-tête accepté de n'importe qui laisse un visiteur choisir l'adresse sous laquelle il est compté. Un identifiant apparaît dans le journal d'accès du serveur web, dans l'adresse de `status.php` et de `download.php`, tant que le serveur garde un tel journal : il ne nomme aucune partie, et n'ouvre plus rien une fois l'analyse effacée.
 
 ## 10. Tests
 

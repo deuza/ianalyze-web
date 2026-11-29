@@ -38,10 +38,11 @@ import pathlib
 import re
 import signal
 import sys
+from collections.abc import Callable
 
 from . import VERSION
 from .answers import AnswerError, parse_answers
-from .catalog import install_catalog
+from .catalog import install_catalog, read_catalog
 from .collect import (
     Interrupted,
     Refusal,
@@ -49,7 +50,9 @@ from .collect import (
     collect,
     raise_on_sigterm,
 )
-from .config import DEFAULT_CONFIG, read_config
+from .config import DEFAULT_CONFIG, Config, read_config
+from .engine import check_engine, check_engine_options
+from .explorer import read_token
 from .progress import set_sinks
 from .source import RATE_LIMIT_SEEN
 from .text import RE_CONTROLS, write_text
@@ -240,6 +243,48 @@ def run_worker(options: argparse.Namespace) -> int:
     return 0
 
 
+def check_installation(config: Config) -> int:
+    """
+    Says what an analysis would miss on this machine, each thing on its
+    line: the engine, without which nothing is analysed, then the token
+    and the catalog when the explorer is enabled. 0 if all is there.
+
+    Each check is the one that a collection makes before it starts, so
+    that the administrator reads here what the page would only call "the
+    server could not complete the analysis". The token is read, never
+    written out.
+    """
+
+    def engine() -> None:
+        check_engine(config.stockfish)
+        check_engine_options(
+            config.stockfish, config.threads, config.hash, config.multipv
+        )
+
+    checks: list[tuple[str, Callable[[], object]]] = [("Stockfish", engine)]
+    if config.enabled:
+        checks.append(("Lichess token", lambda: read_token(config.token_file)))
+        checks.append(
+            ("Catalog of openings", lambda: read_catalog(config.catalog))
+        )
+    else:
+        sys.stderr.write(
+            "Explorer: disabled in the settings, the analyses go without "
+            "the opening statistics. Neither token nor catalog is needed.\n"
+        )
+    missing = 0
+    for name, check in checks:
+        try:
+            check()
+        except SystemExit as stop:
+            missing += 1
+            reason = RE_CONTROLS.sub(" ", str(stop.code)).strip()
+            sys.stderr.write("%s: %s\n" % (name, " ".join(reason.split())))
+        else:
+            sys.stderr.write("%s: ready.\n" % name)
+    return 1 if missing else 0
+
+
 def main(argv: list[str]) -> int:
     """Reads the command line and runs the command."""
     parser = argparse.ArgumentParser(
@@ -261,7 +306,8 @@ def main(argv: list[str]) -> int:
 
     command(
         "check-config",
-        "reads the settings file and reports the first error found",
+        "reads the settings file, reports the first error found, then "
+        "says whether the engine, the token and the catalog are there",
     )
     command(
         "install-catalog",
@@ -307,9 +353,9 @@ def main(argv: list[str]) -> int:
     config = read_config(options.config)
     if options.command == "install-catalog":
         install_catalog(config.catalog, config.timeout)
-    else:
-        sys.stderr.write("Configuration read: %s\n" % options.config)
-    return 0
+        return 0
+    sys.stderr.write("Configuration read: %s\n" % options.config)
+    return check_installation(config)
 
 
 if __name__ == "__main__":

@@ -66,15 +66,20 @@ Tous les réglages de ce fichier sont en commentaire, à leur valeur par
 défaut : modifiez ce que la machine réclame, la profondeur et les fils
 d'abord.
 
-Le fichier du jeton appartient au worker, et ne contient que le jeton,
-sans `LICHESS_TOKEN=` et sans guillemets. Créez un jeton pour cette
-application seule, sur <https://lichess.org/account/oauth/token>, une
-fois connecté à Lichess.
+Les statistiques d'ouverture viennent de l'explorateur de Lichess, qui
+ne répond qu'avec un jeton. Prenez-en un : il est gratuit, comme le
+compte Lichess qu'il demande, et se crée sans cocher aucune permission.
+Créez-le pour cette application seule, sur
+<https://lichess.org/account/oauth/token>, une fois connecté à Lichess.
+Seul le serveur le détient : les joueurs n'ont besoin d'aucun compte.
 
-Sans jeton, laissez le fichier vide et mettez `enabled = no` sous
-`[explorer]` dans les réglages : l'analyse se fait sans les statistiques
-d'ouverture, et l'étape 5 est inutile. Avec `enabled = yes` et un
-fichier vide, chaque analyse échoue.
+Le fichier du jeton appartient au worker, et ne contient que le jeton,
+sans `LICHESS_TOKEN=` et sans guillemets.
+
+Si vous n'en voulez vraiment pas, laissez le fichier vide et mettez
+`enabled = no` sous `[explorer]` dans les réglages : l'analyse se fait
+sur le moteur seul, sans les statistiques d'ouverture, et le catalogue
+de l'étape 5 est inutile, seul son contrôle sert. Avec `enabled = yes` et un fichier vide, chaque analyse échoue.
 
 ```bash
 install -o ianalyze-web -g ianalyze-web -m 600 /dev/null /etc/ianalyze-web/lichess_token
@@ -82,10 +87,6 @@ install -o ianalyze-web -g ianalyze-web -m 600 /dev/null /etc/ianalyze-web/liche
 
 ```bash
 vi /etc/ianalyze-web/lichess_token
-```
-
-```bash
-cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
 ```
 
 ## 5. Le catalogue d'ouvertures
@@ -97,6 +98,21 @@ catalogue à jour.
 ```bash
 cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
 ```
+
+Contrôlez ensuite l'ensemble : les réglages, le moteur, le jeton et le catalogue.
+
+```bash
+cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
+```
+
+```text
+Configuration read: /etc/ianalyze-web/ianalyze-web.ini
+Stockfish: ready.
+Lichess token: ready.
+Catalog of openings: ready.
+```
+
+Une ligne qui ne finit pas par "ready." dit ce qui manque et comment l'obtenir. Sans jeton, les deux dernières lignes laissent la place à une seule, qui dit que l'explorateur est désactivé.
 
 ## 6. Le serveur web rejoint le groupe du worker
 
@@ -172,6 +188,13 @@ ln -s /etc/nginx/sites-available/ianalyze-web.conf /etc/nginx/sites-enabled/
 ```bash
 nginx -t && systemctl reload nginx
 ```
+
+### Derrière un proxy inverse ou un CDN
+
+Le serveur web doit alors prendre l'adresse du visiteur dans l'en-tête
+que pose le proxy, avec `mod_remoteip` sous Apache ou `real_ip_header`
+sous nginx : voir "L'adresse du visiteur" dans
+[docs/TECHNICAL.fr.md](../docs/TECHNICAL.fr.md), section 9.
 
 ## 9. Contrôles
 

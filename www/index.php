@@ -188,7 +188,7 @@ header('X-Content-Type-Options: nosniff');
             <!-- Folded by default, opened by the browser: no script. -->
             <details class="hint">
                 <summary>Which one?</summary>
-                In the trials of IAnalyze, only
+                In the trials of the author, only
                 <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Claude</a>
                 (Anthropic) made
                 full use of the archive: each time, it returned an

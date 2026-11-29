@@ -1,10 +1,21 @@
 """The server settings: defaults, file, bounds."""
 
+import contextlib
+import io
 import pathlib
 import tempfile
 import unittest
 
+from ianalyze_web.__main__ import main
 from ianalyze_web.config import Config, check_config, read_config
+from tests.helpers import (
+    FAKE_TOKEN,
+    write_catalog,
+    write_fake_engine,
+    write_token,
+)
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class ReadConfig(unittest.TestCase):
@@ -108,6 +119,81 @@ class ReadConfig(unittest.TestCase):
         self.assertTrue(parameters["no_explorer"])
         self.assertEqual(parameters["depth"], 18)
         self.assertNotIn("max_pgn_bytes", parameters)
+
+
+class CheckInstallation(unittest.TestCase):
+    """check-config says what an analysis would miss on the machine."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp = pathlib.Path(folder.name)
+
+    def check(self, settings: str) -> tuple[int, str]:
+        file = self.tmp / "conf.ini"
+        file.write_text(settings, encoding="utf-8")
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            code = main(["check-config", "--config", str(file)])
+        return code, said.getvalue()
+
+    def test_everything_is_there(self) -> None:
+        code, said = self.check(
+            "[engine]\nstockfish = %s\n[explorer]\ntoken_file = %s\n"
+            "catalog = %s\n"
+            % (
+                write_fake_engine(self.tmp),
+                write_token(self.tmp),
+                write_catalog(self.tmp),
+            )
+        )
+        self.assertEqual(code, 0, said)
+        for name in ("Stockfish", "Lichess token", "Catalog of openings"):
+            self.assertIn("%s: ready." % name, said)
+        # The token is read, never shown.
+        self.assertNotIn(FAKE_TOKEN, said)
+        # The installation guide shows these lines, in both languages.
+        for name in ("INSTALL.md", "INSTALL.fr.md"):
+            guide = (ROOT / "deploy" / name).read_text(encoding="utf-8")
+            self.assertIn("\n".join(said.splitlines()[1:]) + "\n```", guide)
+
+    def test_no_engine(self) -> None:
+        code, said = self.check(
+            "[engine]\nstockfish = %s\n[explorer]\nenabled = no\n"
+            % (self.tmp / "absent")
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Stockfish: Stockfish not found", said)
+        self.assertIn("apt install stockfish", said)
+
+    def test_explorer_disabled_needs_neither_token_nor_catalog(self) -> None:
+        code, said = self.check(
+            "[engine]\nstockfish = %s\n[explorer]\nenabled = no\n"
+            "token_file = %s\ncatalog = %s\n"
+            % (
+                write_fake_engine(self.tmp),
+                self.tmp / "absent",
+                self.tmp / "nowhere",
+            )
+        )
+        self.assertEqual(code, 0, said)
+        self.assertIn("Explorer: disabled", said)
+        self.assertNotIn("token:", said)
+
+    def test_empty_token_and_no_catalog_are_both_told(self) -> None:
+        token = self.tmp / "token"
+        token.write_text("", encoding="ascii")
+        token.chmod(0o600)
+        code, said = self.check(
+            "[engine]\nstockfish = %s\n[explorer]\ntoken_file = %s\n"
+            "catalog = %s\n"
+            % (write_fake_engine(self.tmp), token, self.tmp / "nowhere")
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Stockfish: ready.", said)
+        self.assertIn("Lichess token: The file", said)
+        self.assertIn("Catalog of openings: Opening catalog missing", said)
+        self.assertIn("install-catalog", said)
 
 
 if __name__ == "__main__":

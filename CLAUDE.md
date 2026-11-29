@@ -652,6 +652,38 @@ Connu, laissé tel quel :
 - Reportés au lot de version 1.0.0 : la section "ce que la version
   garantit" et la description de l'archive dans TECHNICAL.
 
+## Lot 18 (29 novembre 2026) : une doc qui se suffit
+
+Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
+
+- **Plus de renvoi vers IAnalyze dans la doc.** C'est le POC, un outil
+  CLI à part : une seule mention, "pour les curieux", dans "Going
+  further" du README. Un test (`OwnDocumentation`) le fige. TECHNICAL
+  section 7 décrit elle-même le contrôle de la partie, l'explorateur,
+  le moteur, l'archive (fichiers, `summary.md`, `collection.json`,
+  `evaluations.json`) et les modèles. "Go for Claude" : "the trials of
+  the author", dans le README et dans la page. Inchangés : la phrase
+  "IAnalyze, called the script" du prompt rendu, les commentaires du
+  code, le titre "IAnalyze-web".
+- **Proxy ou CDN.** L'identifiant est tout aléatoire ; l'IP ne sert
+  qu'à garder un seul résultat en attente par adresse. Essayé ici
+  (nginx 1.24.0 en frontal, devant Apache 2.4.58 puis nginx) : sans
+  réglage le dépôt d'un visiteur efface le résultat en attente d'un
+  autre ; avec `mod_remoteip` (`RemoteIPHeader`, `RemoteIPInternalProxy`)
+  ou `set_real_ip_from` + `real_ip_header`, non. Pas de code changé.
+- **Stockfish et jeton.** Stockfish dit indispensable ; jeton "strongly
+  recommended", gratuit, sans permission (souhait de l'utilisateur :
+  inciter à s'inscrire sur Lichess). Le jeton est celui du serveur, pas
+  du joueur. Relevé du jour, une requête chacune sans jeton : base
+  `lichess` 401 ; `masters` a répondu 200 une fois, non confirmé, on ne
+  s'appuie pas dessus.
+- `check-config` contrôle aussi moteur, jeton (lu, jamais affiché) et
+  catalogue (`check_installation`), code de retour 1 s'il manque
+  quelque chose. Dans INSTALL il passe après le catalogue (étape 5),
+  avec sa sortie attendue, qu'un test compare à ce que le code écrit.
+- Captures non refaites : le seul changement de la page est dans la
+  note repliée "Which one?".
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
