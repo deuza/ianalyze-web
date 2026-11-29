@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The page says under the game, as soon as it is pasted, that a game
-  which is not finished will be refused.
+  which is not finished is not analyzed, and does not send it.
 
 - `deploy/INSTALL.md` shows what the test suite prints when all is
   well, and what the skipped tests are.
@@ -20,9 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A game that is not finished is refused, pasted or fetched from
   Lichess: the page is there to learn from a complete game. A game is
   finished when its result is `1-0`, `0-1` or `1/2-1/2`, in its Result
-  tag or after its moves, or when it ends on a mate or a stalemate. A
-  game that is over and does not say so is refused with the way to say
-  it.
+  tag or after its moves, or when it ends on a mate or a stalemate. The
+  refusal does not say what would make the game pass.
 
 ### Fixed
 

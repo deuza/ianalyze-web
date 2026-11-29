@@ -40,8 +40,10 @@
     var FINISHED = /^(1-0|0-1|1\/2-1\/2)$/;
     var RESULT_TAG = /\[\s*Result\s+"(1-0|0-1|1\/2-1\/2)"\s*\]/;
     var UNFINISHED = 'This game is not finished: only a complete game is '
-        + 'analyzed. If it is over, write its result at the end of the '
-        + 'moves, 1-0, 0-1 or 1/2-1/2.';
+        + 'analyzed here.';
+    /* True while the game in the area was read and is not over: it is
+       not sent. */
+    var unfinished = false;
 
     var RESULT_HELD = 'Your result is no longer on the server: it only exists in '
         + 'this page. Copy the prompt, and check that the archive is saved, '
@@ -279,6 +281,7 @@
         var summary;
         var over;
 
+        unfinished = false;
         if (origin() !== 'pgn') {
             askWhatIsMissing(null);
             return;
@@ -330,8 +333,9 @@
         if (over) {
             setMessage('pgn-message', summary, 'success');
         } else {
-            // Said before the wait rather than after it: the server
-            // refuses a game that is still being played.
+            // The server refuses a game that is still being played: it
+            // is stopped here, and nothing is sent.
+            unfinished = true;
             setMessage('pgn-message', summary + '. ' + UNFINISHED, 'error');
         }
         askWhatIsMissing(headers);
@@ -440,6 +444,14 @@
         }
         if (origin() === 'lichess' && byId('source').value.trim() === '') {
             alertPlayer('Give the address of a Lichess game first.');
+            return;
+        }
+        // A game that the page read and found unfinished stays here: no
+        // analysis is started for it. The area is read again, in case
+        // it changed since the last look.
+        describeGame();
+        if (unfinished) {
+            alertPlayer(UNFINISHED);
             return;
         }
         // The bound of the front, known before the journey: the server

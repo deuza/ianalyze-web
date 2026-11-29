@@ -741,6 +741,14 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
   le texte). Les parties d'essai portent désormais `1/2-1/2`. Non
   essayé : une vraie partie Lichess en cours. Appelle une 1.1.0 au
   prochain tag.
+- Lot 24, correction demandée par l'utilisateur sur le lot 23 : le
+  message ne doit pas dire quoi ajouter pour passer ("incitation à la
+  triche"), et la page bloque à cet instant, sans lancer d'analyse.
+  `UNFINISHED` : "This game is not finished: only a complete game is
+  analyzed here." côté serveur comme côté page ; `submit()` relit la
+  zone et s'arrête si la partie lue n'est pas finie. Un test interdit
+  au message de citer un résultat. Ne plus écrire de consigne de
+  contournement dans un refus.
 - Trace retrouvée pour lui : le PGN à points isolés (`1.e4 . c6`) vient
   de son message du 29 novembre 2026, 02 h 38 UTC ; origine du texte
   non établie.

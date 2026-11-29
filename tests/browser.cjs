@@ -419,18 +419,32 @@ const scenarios = {
         await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
     },
 
-    /* A game that is not over: said under the area, refused by the server. */
+    /* A game that is not over: said under the area, and not sent. */
     async unfinished(page) {
+        const deposits = [];
+        page.on('request', (request) => {
+            if (request.url().includes('submit.php')) { deposits.push(request.url()); }
+        });
         await page.goto(site + '/index.php');
         await page.fill('#pgn', GAME.replace(/1\/2-1\/2/g, '*'));
         await page.locator('#pgn-message.error').waitFor();
-        assert.match(await page.textContent('#pgn-message'), /^MyUsername - Opponent, \*, 5 moves\. This game is not finished/);
+        assert.equal(
+            await page.textContent('#pgn-message'),
+            'MyUsername - Opponent, *, 5 moves. This game is not finished: '
+                + 'only a complete game is analyzed here.'
+        );
         // The game was read all the same: its players are not asked.
         assert.equal(await visible(page, '#field-opponent-name'), false);
+        // No analysis is started, and nobody is told how to get one.
         await page.click('#submit');
-        await page.locator('#alert').waitFor({ state: 'visible', timeout: 60000 });
-        assert.match(await page.textContent('#alert-text'), /This game is not finished: its result is "\*"/);
+        await page.locator('#alert').waitFor({ state: 'visible' });
+        assert.equal(
+            await page.textContent('#alert-text'),
+            'This game is not finished: only a complete game is analyzed here.'
+        );
         assert.equal(await visible(page, '#form'), true);
+        await page.waitForTimeout(1000);
+        assert.deepEqual(deposits, []);
         await page.click('#alert-close');
 
         // Over on the board, or by a result after the moves: no remark.

@@ -45,13 +45,11 @@ RE_PGN_TAG = re.compile(
 )
 
 
-#: Results of a game that is over, and what is said of one that is not.
+#: Results of a game that is over, and what is said of one that is not:
+#: the refusal, without the way around it.
 FINISHED = ("1-0", "0-1", "1/2-1/2")
 UNFINISHED = (
-    'This game is not finished: its result is "*". IAnalyze analyzes a '
-    "complete game, to learn from it. If the game is over, write its "
-    "result at the end of the moves, 1-0, 0-1 or 1/2-1/2, and send it "
-    "again."
+    "This game is not finished: only a complete game is analyzed here."
 )
 
 

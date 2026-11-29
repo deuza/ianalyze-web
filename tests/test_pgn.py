@@ -49,6 +49,9 @@ class LoadGame(unittest.TestCase):
                 with self.assertRaises(SystemExit) as stop:
                     load_game(text)
                 self.assertEqual(stop.exception.code, UNFINISHED)
+                # The refusal does not say how to get around it.
+                for word in ("1-0", "0-1", "1/2", "write", "result"):
+                    self.assertNotIn(word, UNFINISHED)
 
     def test_finished_games(self) -> None:
         for text, result in (
