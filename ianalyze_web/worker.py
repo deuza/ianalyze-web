@@ -16,6 +16,7 @@ Exchange directory, /run/ianalyze-web by default:
         beat.<id>          heartbeat, touched each time the page asks
                            for the state
         done.<id>          the page has fetched the result
+        gone.<id>          the page says it is leaving, during an analysis
     jobs/<id>/             what the front reads
         state.json         progress, then outcome
         *.zip, *.prompt.txt
@@ -231,7 +232,7 @@ class Worker:
         """Erases everything an analysis left."""
         shutil.rmtree(job.folder, ignore_errors=True)
         shutil.rmtree(self.work / job.identifier, ignore_errors=True)
-        for name in ("beat", "done"):
+        for name in ("beat", "done", "gone"):
             with contextlib.suppress(OSError):
                 (self.incoming / ("%s.%s" % (name, job.identifier))).unlink()
         self.waiting.pop(job.identifier, None)
@@ -526,6 +527,29 @@ class Worker:
             return job.started_wall
         return max(job.started_wall, status.st_mtime)
 
+    def _page_left(self, job: Job) -> bool:
+        """
+        True if the page said it was leaving and did not come back.
+
+        A page that is closed leaves a mark, gone.<id>. A page that is
+        reloaded leaves the same one, then asks for news again within a
+        second: a heartbeat newer than the mark cancels it. Without one
+        after leave_grace seconds, the page is gone for good.
+        """
+        mark = self.incoming / ("gone.%s" % job.identifier)
+        try:
+            status = os.lstat(mark)
+        except OSError:
+            return False
+        if not stat.S_ISREG(status.st_mode):
+            return False
+        if self._last_news(job) > status.st_mtime:
+            # The page is back: the mark is forgotten.
+            with contextlib.suppress(OSError):
+                mark.unlink()
+            return False
+        return time.time() - status.st_mtime > self.config.leave_grace
+
     def _watch(self, job: Job) -> None:
         """Watches the collection under way."""
         if job.process is None:
@@ -537,6 +561,8 @@ class Worker:
             self._abandon(
                 job, "longer than %d seconds" % self.config.job_timeout
             )
+        elif self._page_left(job):
+            self._abandon(job, "the page was closed")
         elif time.time() - self._last_news(job) > (
             self.config.heartbeat_timeout
         ):
@@ -574,7 +600,7 @@ class Worker:
             if entry.name == self.slot.name:
                 continue
             kind, _, identifier = entry.name.partition(".")
-            if kind in ("beat", "done") and identifier in known:
+            if kind in ("beat", "done", "gone") and identifier in known:
                 continue
             try:
                 if entry.lstat().st_mtime > limit:

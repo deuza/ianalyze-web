@@ -96,6 +96,11 @@ class Browser(FrontCase):
     def test_wait_reload_and_busy(self) -> None:
         self.play("waiting", FAKE_ENGINE_HANG="1")
 
+    def test_closed_tab_stops_its_analysis(self) -> None:
+        self.play("closing", "leave_grace = 2", FAKE_ENGINE_HANG="1")
+        self.assertEqual(self.leftovers(), [])
+        self.assertFalse(self.engine_alive())
+
     def test_page_under_the_content_security_policy(self) -> None:
         self.play("policy")
 

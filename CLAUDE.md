@@ -67,7 +67,7 @@ Tout répond en JSON sans cache, sauf le zip.
 | `submit.php` | POST | dépôt : 202 `queued` + `id`, 503 `busy` ou `unavailable`, 400 |
 | `status.php` | GET `id` | état, battement, texte du prompt à `done` ; 404 `unknown` |
 | `download.php` | GET `id` | le zip ; n'efface rien |
-| `release.php` | POST `id` | accusé : le worker efface ; 409 pendant l'analyse |
+| `release.php` | POST `id` | accusé : le worker efface ; pendant l'analyse : la page s'en va |
 | `lib/exchange.php` | - | fonctions `iaw_*`, verrouillées par `IAW_ENTRY` |
 | `index.php` | GET | la page : formulaire, attente, résultat |
 | `app.js`, `style.css` | - | comportement et style, sans cadriciel ni jQuery |
@@ -271,9 +271,13 @@ Tout répond en JSON sans cache, sauf le zip.
   White, ni Black : le camp est donc resté "unknown" alors que le pseudo
   était donné. Comportement correct pour cette entrée ; la cause de
   l'absence des balises n'est pas établie.
-- L'abandon par onglet fermé n'a pas pu être provoqué : aucune partie ne
-  dure trois minutes sur cette VM. Pour l'essayer : monter `depth`
-  provisoirement.
+- Partie d'essai de 290 demi-coups (fabriquée ici, deux Stockfish
+  affaiblis) : 4 min 09 s sur la VM, zip sain, 290 évaluations.
+  `max_game_plies = 300` tient donc, avec de la marge.
+- Pendant cet essai l'utilisateur a changé de fenêtre : l'analyse est
+  allée au bout, comme il se doit. L'abandon réel, par fermeture de
+  l'onglet, reste à essayer sous systemd ; il est couvert par les tests
+  (`test_worker.py`, `test_front.py`).
 - "Analyze another game" revenait au formulaire de la partie
   précédente : il le vide maintenant, sauf les quatre réponses gardées
   par le navigateur. Après un refus, en revanche, le formulaire reste
@@ -295,6 +299,7 @@ Tout répond en JSON sans cache, sauf le zip.
 | `incoming/request.json` | PHP | l'emplacement unique : la demande |
 | `incoming/beat.<id>` | PHP | battement, touché à chaque lecture d'état |
 | `incoming/done.<id>` | PHP | accusé : le résultat est récupéré |
+| `incoming/gone.<id>` | PHP | départ : la page se ferme pendant l'analyse |
 | `jobs/<id>/state.json` | worker, enfant | état lu par PHP |
 | `jobs/<id>/*.zip`, `*.prompt.txt` | enfant | résultat lu par PHP |
 | `work/<id>/` | worker | entrée de l'enfant, privée |
@@ -353,10 +358,25 @@ Tout répond en JSON sans cache, sauf le zip.
   l'explorateur `explorer_rest` (900 s).
 - Cible : navigateur de bureau, à la maison. Le mobile est hors
   périmètre.
-- La page prévient que l'analyse peut durer plusieurs dizaines de
-  minutes, affiche une barre de progression, et demande de garder
-  l'onglet ouvert et visible : un onglet endormi n'envoie plus de
-  battements, et l'analyse est abandonnée.
+- La page prévient que l'analyse prend quelques minutes, affiche une
+  barre de progression, et dit vrai sur l'onglet (lot 6d) : on peut
+  changer d'onglet ou de fenêtre, l'analyse continue ; elle n'est
+  arrêtée et effacée que si l'onglet est fermé ou si le navigateur
+  l'endort. Ne plus écrire "gardez l'onglet visible" : l'utilisateur a
+  attendu un arrêt qui, à raison, n'est pas venu.
+- Signal de départ (lot 6d, demande de l'utilisateur : ne pas attendre
+  trois minutes après une fermeture). Sur `pagehide`, la page en attente
+  envoie son identifiant à `release.php` par `sendBeacon` ; pendant
+  l'analyse, `release.php` laisse `gone.<id>` et répond 204 (plus de
+  409). Le worker arrête après `leave_grace` (15 s) si aucun battement
+  plus récent que la marque n'est venu : un rechargement, qui passe par
+  le même événement, revient et annule. Les 180 s restent le filet
+  (plantage, réseau, veille). Un ping plus fréquent n'aurait rien
+  apporté : il y en a déjà un toutes les 3 s, et c'est le ralentissement
+  des onglets cachés qui impose les 180 s. Dans un test, ne jamais
+  observer l'arrêt en interrogeant `status.php` : c'est un battement.
+  Vérifié dans Chromium du bac à sable seulement ; Firefox et Safari
+  pas essayés.
 - Le prompt est affiché dans la page, avec un bouton pour le copier, et
   non proposé en fichier. Seul le zip se télécharge.
 - Mesure du 28 novembre 2026 sur le Raspberry Pi 4 de développement,

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A page that is closed during the wait tells the server
+  (`navigator.sendBeacon` on `pagehide`): its analysis is stopped and
+  erased `leave_grace` seconds later, 15 by default, instead of after
+  `heartbeat_timeout`. A reloaded page comes back within that delay and
+  keeps its analysis. The heartbeats remain the safety net.
+
+### Changed
+
+- `release.php` no longer answers 409 while the analysis runs: it takes
+  the call as the departure of the page and answers 204.
+- The page no longer asks to keep its tab visible: an analysis goes on
+  while the tab is in the background, and is only stopped when the tab
+  is closed or put to sleep by the browser. The warnings of the form and
+  of the wait, and the README, now say so.
+
 ### Fixed
 
 - A Lichess address of the form `https://lichess.org/game/<identifier>`,

@@ -611,6 +611,21 @@
         }
     });
 
+    // A page that goes away during the wait tells the server, which
+    // stops the analysis a few seconds later instead of waiting for the
+    // heartbeats to run out. A reload goes through here too: the page
+    // comes back, asks for news again, and the server carries on.
+    window.addEventListener('pagehide', function () {
+        var fields;
+
+        if (job === null || resultPending || !window.navigator.sendBeacon) {
+            return;
+        }
+        fields = new URLSearchParams();
+        fields.set('id', job);
+        window.navigator.sendBeacon('release.php', fields);
+    });
+
     loadSettings();
     switchOrigin();
     // chess.js arrives as a module, after this script: the game that the

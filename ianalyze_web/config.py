@@ -118,6 +118,9 @@ class Config:
     #: Seconds given to a collection to stop by itself on SIGTERM, before
     #: its process group is killed.
     stop_grace: int = 15
+    #: Seconds left to a page that said it was leaving to come back: a
+    #: reload says so too, and asks for news again at once.
+    leave_grace: int = 15
 
     def collection_parameters(self) -> dict:
         """
@@ -183,6 +186,7 @@ SECTIONS = {
         "result_ttl",
         "explorer_rest",
         "stop_grace",
+        "leave_grace",
     ),
 }
 
@@ -250,6 +254,7 @@ def check_config(config: Config) -> Config:
         "result_ttl",
         "explorer_rest",
         "stop_grace",
+        "leave_grace",
     ):
         if getattr(config, name) < 1:
             raise refuse("%s must be at least 1" % name)

@@ -47,7 +47,7 @@ Le front web ne lance jamais le moteur et ne lit jamais le jeton Lichess. Le wor
 
 1. La page envoie le formulaire à `submit.php`, qui en contrôle la forme, tire un identifiant et dépose la demande dans l'emplacement unique du dossier d'échange. Un emplacement déjà pris répond "busy".
 2. Le worker prend la demande à sa ronde suivante, un quart de seconde plus tard au plus, et lance la collecte dans un processus à elle.
-3. La page demande l'état à `status.php` toutes les trois secondes. Chaque question est aussi un battement : le worker arrête et efface une analyse qui n'en donne plus pendant `heartbeat_timeout` secondes.
+3. La page demande l'état à `status.php` toutes les trois secondes. Chaque question est aussi un battement : le worker arrête et efface une analyse qui n'en donne plus pendant `heartbeat_timeout` secondes. Une page que l'on ferme le dit en partant (`release.php`, envoyé par `navigator.sendBeacon`) : son analyse est arrêtée `leave_grace` secondes plus tard, sans attendre que les battements s'épuisent.
 4. La collecte écrit sa progression, puis son issue. Le worker libère l'emplacement.
 5. La page lit le prompt dans la réponse de `status.php`, prend l'archive par `download.php` et la garde en mémoire, puis appelle `release.php` : le worker efface tout à sa ronde suivante.
 6. Le navigateur enregistre l'archive. Le résultat n'existe plus que dans la page.
@@ -64,6 +64,7 @@ Une demande refusée par la collecte, une partie qui n'en est pas une par exempl
 | `incoming/request.json` | front | l'emplacement unique : la demande servie |
 | `incoming/beat.<id>` | front | battement, touché à chaque question de la page sur l'état |
 | `incoming/done.<id>` | front | la page a récupéré le résultat |
+| `incoming/gone.<id>` | front | la page s'en va pendant l'analyse |
 | `jobs/<id>/state.json` | worker, collecte | progression, puis issue |
 | `jobs/<id>/*.zip`, `*.prompt.txt` | collecte | le résultat |
 | `work/<id>/` | worker | entrée de la collecte, pour le worker seul |
@@ -104,7 +105,7 @@ Quatre points d'entrée dans `www/`, sans session, sans cookie et sans base de d
 | `submit.php` | POST | 202 `{"status": "queued", "id"}` ; 503 `busy` avec `Retry-After` ; 503 `unavailable` quand le worker ne tourne pas ; 400 avec un message |
 | `status.php` | GET `id` | l'état ; à `done`, le texte du prompt et `archive`, vrai ou faux, jamais un nom de fichier ; 404 `unknown` |
 | `download.php` | GET `id` | l'archive ; il n'efface rien |
-| `release.php` | POST `id` | 204 ; 409 tant que l'analyse tourne ; 404 `unknown` |
+| `release.php` | POST `id` | 204 : le résultat peut être effacé ou, tant que l'analyse tourne, la page s'en va ; 404 `unknown` |
 
 `index.php` est la page. Les points d'entrée lus par GET répondent aussi à HEAD.
 
@@ -132,7 +133,9 @@ Trois vues, le formulaire, l'attente et le résultat, une seule visible à la fo
 
 **Ce que le navigateur garde.** `localStorage` tient les quatre réponses qui ne dépendent pas d'une partie, sous `ianalyze-web.settings`. `sessionStorage` tient l'identifiant de l'analyse en cours, sous `ianalyze-web.job` : un rechargement de la page la reprend. Aucun des deux n'est indispensable.
 
-**Onglets en arrière-plan.** Les navigateurs ralentissent les minuteries d'un onglet caché, jusqu'à un réveil par minute dans Chrome au bout de cinq minutes. Le `heartbeat_timeout` par défaut, 180 secondes, laisse de la marge pour cela ; un onglet que le navigateur endort tout à fait perd son analyse.
+**Onglets en arrière-plan.** Les navigateurs ralentissent les minuteries d'un onglet caché, jusqu'à un réveil par minute dans Chrome au bout de cinq minutes. Le `heartbeat_timeout` par défaut, 180 secondes, laisse de la marge pour cela : un onglet laissé en arrière-plan garde son analyse, et la page le dit. Seul un onglet fermé, ou que le navigateur endort tout à fait, la perd.
+
+**Onglets fermés.** Sur `pagehide`, une page qui attend une analyse envoie son identifiant à `release.php`, qui laisse la marque `gone.<id>`. Un rechargement passe par le même événement : la page revient et redemande des nouvelles dans la seconde, et un battement plus récent que la marque l'annule. Sans battement après `leave_grace` secondes, l'analyse est arrêtée et effacée. Les battements restent le filet pour ce qui n'envoie aucun signal : un navigateur qui plante, un réseau qui tombe, une machine qui s'endort.
 
 **L'icône** est `favicon.svg`, un émoji dessiné par la police du visiteur : la seule image de la page, et la raison du `img-src 'self'` de la politique.
 
@@ -149,6 +152,7 @@ Trois vues, le formulaire, l'attente et le résultat, une seule visible à la fo
 | Délai | Réglage | Défaut | Quand il est écoulé |
 |---|---|---|---|
 | sans nouvelles de la page | `heartbeat_timeout` | 180 s | la collecte est arrêtée, tout est effacé |
+| la page est partie sans revenir | `leave_grace` | 15 s | la collecte est arrêtée, tout est effacé |
 | plus longue analyse | `job_timeout` | 4 h | de même : une garde contre un moteur bloqué |
 | résultat non récupéré | `result_ttl` | 900 s | le résultat est effacé |
 | explorateur au repos | `explorer_rest` | 900 s | les collectes suivantes interrogent de nouveau l'explorateur |
@@ -218,7 +222,7 @@ cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
 | `[engine]` | `stockfish`, `depth` (1 à 60), `multipv`, `threads`, `hash`, `pv_length`, `stockfish_moves` |
 | `[explorer]` | `enabled`, `database`, `speeds`, `ratings`, `token_file`, `catalog`, `min_games`, `min_frequency`, `exhaustive`, `min_moves`, `max_plies`, `pause` (2 au moins), `timeout` |
 | `[limits]` | `max_pgn_bytes`, `max_game_plies` |
-| `[worker]` | `exchange_dir`, `heartbeat_timeout`, `job_timeout`, `result_ttl`, `explorer_rest`, `stop_grace` |
+| `[worker]` | `exchange_dir`, `heartbeat_timeout`, `job_timeout`, `result_ttl`, `explorer_rest`, `stop_grace`, `leave_grace` |
 
 Les valeurs de `threads`, `hash` et `multipv` sont aussi contrôlées auprès du moteur, qui annonce ses bornes, avant chaque collecte.
 

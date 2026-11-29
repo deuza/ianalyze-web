@@ -53,6 +53,7 @@ class ReadConfig(unittest.TestCase):
             (config.job_timeout, config.result_ttl, config.explorer_rest),
             (14400, 900, 900),
         )
+        self.assertEqual((config.stop_grace, config.leave_grace), (15, 15))
 
     def test_percent_is_a_plain_character(self) -> None:
         self.assertEqual(
@@ -85,6 +86,7 @@ class ReadConfig(unittest.TestCase):
             "[worker]\nheartbeat_timeout = 0\n",
             "[worker]\nresult_ttl = 0\n",
             "[worker]\nstop_grace = soon\n",
+            "[worker]\nleave_grace = 0\n",
             "[worker]\nunknown = 1\n",
         ):
             with self.subTest(text=text):

@@ -11,6 +11,7 @@
  *     incoming/request.json   the single slot: the request being served
  *     incoming/beat.<id>      heartbeat of the page
  *     incoming/done.<id>      the page has fetched the result
+ *     incoming/gone.<id>      the page is leaving during the analysis
  *     jobs/<id>/state.json    progress, then outcome
  *     jobs/<id>/*.zip, *.prompt.txt
  *
@@ -299,9 +300,9 @@ function iaw_result_name($name, string $extension): ?string
 
 /**
  * Leaves a mark for the worker in incoming/: the heartbeat of the page,
- * or the acknowledgement of the result.
+ * the acknowledgement of the result, or the departure of the page.
  *
- * @param string $kind "beat" or "done".
+ * @param string $kind "beat", "done" or "gone".
  * @param string $id   Checked identifier.
  */
 function iaw_mark(string $kind, string $id): void

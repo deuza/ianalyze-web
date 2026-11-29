@@ -220,7 +220,7 @@ class Chain(FrontCase):
 class Limits(FrontCase):
     def test_busy(self) -> None:
         worker = self.worker(FAKE_ENGINE_HANG="1")
-        _code, answer = self.submit()
+        _code, _answer = self.submit()
         worker.step()
         code, headers, body = self.call("/submit.php", {"pgn": GAME.decode()})
         self.assertEqual((code, json.loads(body)), (503, {"status": "busy"}))
@@ -230,9 +230,42 @@ class Limits(FrontCase):
             sorted(p.name for p in (self.base / "incoming").iterdir()),
             ["request.json"],
         )
-        # While it runs, the result cannot be released.
-        code, _answer = self.json("/release.php", {"id": answer["id"]})
-        self.assertEqual(code, 409)
+
+    def test_release_during_the_analysis_says_the_page_is_leaving(
+        self,
+    ) -> None:
+        worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "running")
+        code, _headers, body = self.call("/release.php", {"id": identifier})
+        self.assertEqual((code, body), (204, b""))
+        marks = sorted(
+            p.name.split(".")[0] for p in (self.base / "incoming").iterdir()
+        )
+        # A mark of its own: never the one that erases a result.
+        self.assertEqual(marks, ["beat", "gone", "request"])
+        # The page does not come back: the analysis goes away.
+        self.until(worker, lambda: worker.current is None)
+        self.assertFalse(self.engine_alive())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_page_that_comes_back_keeps_its_analysis(self) -> None:
+        worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "running")
+        self.call("/release.php", {"id": identifier})
+        # A reload: the page asks for news again, and keeps asking.
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:
+            time.sleep(0.2)
+            self.assertEqual(self.status(identifier), "running")
+            worker.step()
+        self.assertIsNotNone(worker.current)
+        self.assertFalse(
+            (self.base / "incoming" / ("gone." + identifier)).exists()
+        )
 
     def test_unavailable_without_a_worker(self) -> None:
         self.assertEqual(self.submit(), (503, {"status": "unavailable"}))

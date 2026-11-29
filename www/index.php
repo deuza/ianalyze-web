@@ -191,10 +191,10 @@ header('X-Content-Type-Options: nosniff');
         </section>
 
         <p class="warning">
-            The analysis can take several tens of minutes. Keep this tab
-            open and visible until it ends: a tab left in the background
-            may be put to sleep by the browser, and the analysis is then
-            interrupted.
+            The analysis takes a few minutes, more for a long game. You
+            can switch to another tab or window meanwhile: it goes on. It
+            is stopped and erased if you close this tab, or if your
+            browser puts it to sleep.
         </p>
 
         <button type="submit" id="submit" class="btn btn-success btn-wide">Analyze this game</button>
@@ -215,9 +215,9 @@ header('X-Content-Type-Options: nosniff');
             <p class="message" id="wait-message" role="status"></p>
         </section>
         <p class="warning">
-            Keep this tab open and visible. If you close it, or leave it
-            in the background for too long, the analysis is interrupted
-            and erased.
+            You can switch to another tab or window: the analysis goes
+            on. If you close this tab, or if your browser puts it to
+            sleep, the analysis is stopped and erased.
         </p>
     </div>
 </div>

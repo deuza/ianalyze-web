@@ -82,9 +82,9 @@ Le camp que vous aviez, votre nom, celui de votre adversaire et la cadence de la
 
 ![L'attente : la barre de progression et la dernière ligne du journal](docs/images/wait.png)
 
-Une analyse prend de quelques secondes à plusieurs dizaines de minutes : cela dépend de la longueur de la partie et de la machine. La page montre le coup que Stockfish évalue et une estimation du temps restant.
+Une analyse prend de quelques secondes à quelques minutes, davantage sur une machine lente : cela dépend de la longueur de la partie et du serveur. La page montre le coup que Stockfish évalue et une estimation du temps restant.
 
-**Gardez l'onglet ouvert et visible.** Le serveur ne travaille que pour une page qui continue à demander des nouvelles : si vous fermez l'onglet, ou le laissez en arrière-plan jusqu'à ce que le navigateur l'endorme, l'analyse est arrêtée et effacée au bout de trois minutes.
+**Gardez l'onglet ouvert.** Vous pouvez passer à un autre onglet ou à une autre fenêtre pendant ce temps : l'analyse continue. Le serveur ne travaille que pour une page qui continue à demander des nouvelles : si vous fermez l'onglet, l'analyse est arrêtée et effacée en quelques secondes ; si le navigateur l'endort, au bout de trois minutes.
 
 Le serveur fait une analyse à la fois. Si une autre est en cours, la page vous dit de réessayer dans quelques minutes : il n'y a pas de file d'attente.
 

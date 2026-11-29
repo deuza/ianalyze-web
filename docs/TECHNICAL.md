@@ -47,7 +47,7 @@ The web front never runs the engine and never reads the Lichess token. The worke
 
 1. The page sends the form to `submit.php`, which checks its shape, draws an identifier and drops the request in the single slot of the exchange directory. A slot already taken answers "busy".
 2. The worker takes the request at its next round, a quarter of a second later at most, and starts the collection in a process of its own.
-3. The page asks `status.php` for the state every three seconds. Each question is also a heartbeat: the worker stops and erases an analysis that gives none for `heartbeat_timeout` seconds.
+3. The page asks `status.php` for the state every three seconds. Each question is also a heartbeat: the worker stops and erases an analysis that gives none for `heartbeat_timeout` seconds. A page that is closed says so on its way out (`release.php`, sent by `navigator.sendBeacon`): its analysis is stopped `leave_grace` seconds later, without waiting for the heartbeats to run out.
 4. The collection writes its progress, then its outcome. The worker frees the slot.
 5. The page reads the prompt in the answer of `status.php`, takes the archive from `download.php` and keeps it in memory, then calls `release.php`: the worker erases everything at its next round.
 6. The browser saves the archive. The result now only exists in the page.
@@ -64,6 +64,7 @@ A request refused by the collection, a game that is not one for example, follows
 | `incoming/request.json` | front | the single slot: the request being served |
 | `incoming/beat.<id>` | front | heartbeat, touched each time the page asks for the state |
 | `incoming/done.<id>` | front | the page has fetched the result |
+| `incoming/gone.<id>` | front | the page is leaving during the analysis |
 | `jobs/<id>/state.json` | worker, collection | progress, then outcome |
 | `jobs/<id>/*.zip`, `*.prompt.txt` | collection | the result |
 | `work/<id>/` | worker | input of the collection, for the worker alone |
@@ -104,7 +105,7 @@ Four entry points in `www/`, without a session, a cookie or a database. Everythi
 | `submit.php` | POST | 202 `{"status": "queued", "id"}`; 503 `busy` with `Retry-After`; 503 `unavailable` when the worker is not running; 400 with a message |
 | `status.php` | GET `id` | the state; at `done`, the text of the prompt and `archive`, true or false, never a file name; 404 `unknown` |
 | `download.php` | GET `id` | the archive; it erases nothing |
-| `release.php` | POST `id` | 204; 409 while the analysis runs; 404 `unknown` |
+| `release.php` | POST `id` | 204: the result can be erased or, while the analysis runs, the page is leaving; 404 `unknown` |
 
 `index.php` is the page. The entry points read by GET also answer HEAD.
 
@@ -132,7 +133,9 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 
 **What the browser keeps.** `localStorage` holds the four answers that do not depend on a game, under `ianalyze-web.settings`. `sessionStorage` holds the identifier of the analysis under way, under `ianalyze-web.job`: a reload of the page takes it back. Neither is required.
 
-**Background tabs.** Browsers slow down the timers of a hidden tab, down to one wake-up per minute in Chrome after five minutes. The default `heartbeat_timeout`, 180 seconds, leaves room for that; a tab that the browser puts to sleep altogether loses its analysis.
+**Background tabs.** Browsers slow down the timers of a hidden tab, down to one wake-up per minute in Chrome after five minutes. The default `heartbeat_timeout`, 180 seconds, leaves room for that: a tab left in the background keeps its analysis, and the page says so. Only a tab that is closed, or that the browser puts to sleep altogether, loses it.
+
+**Closed tabs.** On `pagehide`, a page that waits for an analysis posts its identifier to `release.php`, which leaves the mark `gone.<id>`. A reload goes through the same event: the page comes back and asks for news within a second, and a heartbeat newer than the mark cancels it. Without one after `leave_grace` seconds, the analysis is stopped and erased. The heartbeats remain the safety net for what sends no signal: a browser that crashes, a network that drops, a machine that goes to sleep.
 
 **The icon** is `favicon.svg`, an emoji drawn by the font of the visitor: the only image of the page, and the reason for `img-src 'self'` in the policy.
 
@@ -149,6 +152,7 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 | Timer | Setting | Default | When it runs out |
 |---|---|---|---|
 | no news of the page | `heartbeat_timeout` | 180 s | the collection is stopped, everything is erased |
+| the page left and did not come back | `leave_grace` | 15 s | the collection is stopped, everything is erased |
 | longest analysis | `job_timeout` | 4 h | likewise: a safeguard against an engine that hangs |
 | result not fetched | `result_ttl` | 900 s | the result is erased |
 | explorer left alone | `explorer_rest` | 900 s | the next collections query the explorer again |
@@ -218,7 +222,7 @@ cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
 | `[engine]` | `stockfish`, `depth` (1 to 60), `multipv`, `threads`, `hash`, `pv_length`, `stockfish_moves` |
 | `[explorer]` | `enabled`, `database`, `speeds`, `ratings`, `token_file`, `catalog`, `min_games`, `min_frequency`, `exhaustive`, `min_moves`, `max_plies`, `pause` (2 at least), `timeout` |
 | `[limits]` | `max_pgn_bytes`, `max_game_plies` |
-| `[worker]` | `exchange_dir`, `heartbeat_timeout`, `job_timeout`, `result_ttl`, `explorer_rest`, `stop_grace` |
+| `[worker]` | `exchange_dir`, `heartbeat_timeout`, `job_timeout`, `result_ttl`, `explorer_rest`, `stop_grace`, `leave_grace` |
 
 The values of `threads`, `hash` and `multipv` are also checked against the engine, which announces its bounds, before each collection.
 

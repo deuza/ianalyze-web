@@ -80,9 +80,9 @@ The side you played, your name, the name of your opponent and the time control o
 
 ![The wait: the progress bar and the last line of the log](docs/images/wait.png)
 
-An analysis takes from a few seconds to several tens of minutes: it depends on the length of the game and on the machine. The page shows the move that Stockfish is evaluating and an estimate of the time left.
+An analysis takes from a few seconds to a few minutes, more on a slow machine: it depends on the length of the game and on the server. The page shows the move that Stockfish is evaluating and an estimate of the time left.
 
-**Keep the tab open and visible.** The server only works for a page that keeps asking for news: if you close the tab, or leave it in the background until the browser puts it to sleep, the analysis is stopped and erased after three minutes.
+**Keep the tab open.** You can switch to another tab or window meanwhile: the analysis goes on. The server only works for a page that keeps asking for news: if you close the tab, the analysis is stopped and erased within seconds; if the browser puts it to sleep, after three minutes.
 
 The server runs one analysis at a time. If another one is under way, the page tells you to try again in a few minutes: there is no queue.
 

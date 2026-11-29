@@ -290,6 +290,37 @@ const scenarios = {
         await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
     },
 
+    /* A closed tab stops its analysis within seconds, a reloaded one not. */
+    async closing(page, context) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME);
+        await page.click('#submit');
+        await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
+        const id = await page.evaluate(() => sessionStorage.getItem('ianalyze-web.job'));
+        assert.match(id, /^[0-9a-f]{32}$/);
+
+        // A reload says "leaving" too, then asks for news again: the
+        // analysis is still there well after the grace period.
+        page.on('dialog', (dialog) => dialog.accept());
+        await page.reload();
+        await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
+        await page.waitForTimeout(4000);
+        assert.equal(await visible(page, '#wait'), true);
+
+        // The tab is closed for good. Asking for news would be a
+        // heartbeat, and would keep the analysis: the other page waits,
+        // then asks once.
+        const watcher = await context.newPage();
+        await watcher.goto(site + '/index.php');
+        await page.close({ runBeforeUnload: true });
+        await watcher.waitForTimeout(6000);
+        const code = await watcher.evaluate(async (job) => {
+            const answer = await fetch('status.php?id=' + job);
+            return answer.status;
+        }, id);
+        assert.equal(code, 404);
+    },
+
     /* The page, as the content security policy of the server wants it. */
     async policy(page) {
         const refused = [];

@@ -261,6 +261,39 @@ class Departures(WorkerCase):
         self.until(worker, lambda: worker.current is None)
         self.assertEqual(self.leftovers(), [])
 
+    def test_page_that_left_and_did_not_come_back(self) -> None:
+        worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: self.phase(identifier) == "stockfish")
+        self.front.beat(identifier)
+        time.sleep(0.05)
+        (self.base / "incoming" / ("gone." + identifier)).touch()
+        start = time.monotonic()
+        self.until(worker, lambda: worker.current is None)
+        # Well before the heartbeats run out, three minutes by default.
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertFalse(self.engine_alive())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_page_that_left_and_came_back(self) -> None:
+        worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: self.phase(identifier) == "stockfish")
+        mark = self.base / "incoming" / ("gone." + identifier)
+        mark.touch()
+        time.sleep(0.05)
+        self.front.beat(identifier)
+        worker.step()
+        self.assertFalse(mark.exists())
+        end = time.monotonic() + 2
+        while time.monotonic() < end:
+            self.front.beat(identifier)
+            worker.step()
+            time.sleep(0.05)
+        self.assertIsNotNone(worker.current)
+
     def test_job_timeout(self) -> None:
         worker = self.worker("job_timeout = 1", FAKE_ENGINE_HANG="1")
         identifier = self.front.submit()
