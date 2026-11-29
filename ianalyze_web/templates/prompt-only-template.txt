@@ -1,6 +1,6 @@
 #! note ===============================================================
-#! note Template of the short prompt, written with the --prompt-only
-#! note option.
+#! note Template of the short prompt, the route "A short prompt alone" of
+#! note the page.
 #! note
 #! note This prompt is pasted alone into a conversation, without an
 #! note attachment: a few instructions, the game, then the evaluations of
@@ -11,7 +11,7 @@
 #! note The markers are the same as in prompt-template.txt: a value between
 #! note double braces is replaced, a line starting with "#!" is a
 #! note directive ("if CONDITION", "if not CONDITION", "else", "end",
-#! note "note"). Their list is in docs/TECHNICAL.md.
+#! note "note"). Their list is in ianalyze_web/template.py.
 #! note
 #! note Keep it short: that is its reason for being.
 #! note ===============================================================
@@ -61,8 +61,8 @@ calculation.
 #! note The review asks for three errors. When the table marks fewer of
 #! note them for the player, the prompt gives their number: an LLM asked
 #! note for three makes one up.
-#! note With --stockfish-moves, the weak moves are counted over the
-#! note plies evaluated only: the count is bounded to them.
+#! note With the setting stockfish_moves, the weak moves are counted over
+#! note the plies evaluated only: the count is bounded to them.
 #! if NO_WEAK_MOVE
 #! if PARTIAL_COVERAGE
 The table marks no weak move of the player over the first {{PLIES_EVALUATED}} plies, the

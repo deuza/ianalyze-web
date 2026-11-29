@@ -4,8 +4,8 @@
  * Three views, one visible at a time: the form, the wait, the result.
  * The page talks to four entry points: submit.php drops the request,
  * status.php gives the state of the analysis, download.php serves the
- * archive, release.php tells the server that the result is fetched,
- * or that the page is leaving.
+ * archive, release.php tells the server that the page holds the result
+ * or, with leaving=1, that the page is going away.
  *
  * Nothing waits on the server once an analysis is done: the page takes
  * the prompt and the archive at once, then has the server erase them.
@@ -24,8 +24,23 @@
     /** Seconds between two questions to status.php. */
     var POLL_SECONDS = 3;
     // Longest wait for the archive, before the link falls back on the
-    // server.
+    // server; for the answer to a deposit; for the answer to a request
+    // for news. A request that never ends would freeze the page without
+    // a word.
     var ARCHIVE_SECONDS = 120;
+    var SUBMIT_SECONDS = 60;
+    var POLL_SECONDS_MAX = 30;
+    // Texts of the warning of the result view.
+    /* A result written twice at the end of a game, with only white
+       space between the two and after them. */
+    var REPEATED_RESULT = /(1-0|0-1|1\/2-1\/2|\*)\s+\1\s*$/;
+
+    var RESULT_HELD = 'Your result is no longer on the server: it only exists in '
+        + 'this page. Copy the prompt, and check that the archive is saved, '
+        + 'before you close or reload it.';
+    var RESULT_ON_SERVER = 'The archive could not be taken into this page: for a '
+        + 'few minutes it may still be on the server. Try the link above, and '
+        + 'copy the prompt, before you close or reload this page.';
 
     /** Where the browser keeps the answers that do not depend on a game. */
     var SETTINGS_KEY = 'ianalyze-web.settings';
@@ -54,6 +69,9 @@
     // True from a reload that takes an analysis back until the server
     // has answered once.
     var comeback = false;
+    // Tags of the game the questions were last sorted for, null without
+    // a game that could be read.
+    var shownHeaders = null;
     var pollTimer = null;
     var pgnTimer = null;
 
@@ -103,6 +121,25 @@
      * as soon as window.localStorage is read, and that must happen
      * inside the try.
      */
+    /**
+     * Runs a request that gives up after a delay: past it, the request
+     * fails like a lost connection, and the caller says so.
+     *
+     * @param {number}   seconds Longest wait, body of the answer included.
+     * @param {Function} start   Receives the signal, returns the promise.
+     * @returns {Promise} That of start, the timer cleared.
+     */
+    function limited(seconds, start) {
+        var limit = new window.AbortController();
+        var timer = window.setTimeout(function () {
+            limit.abort();
+        }, seconds * 1000);
+
+        return start(limit.signal).finally(function () {
+            window.clearTimeout(timer);
+        });
+    }
+
     function store(area, key, value) {
         try {
             if (value === null) {
@@ -208,13 +245,19 @@
         var control = headers ? (headers.TimeControl || '').trim() : '';
         var sideKnown = headers !== null
             && isUsername(white, usernames) !== isUsername(black, usernames);
+        var bothNamed = headers !== null
+            && !isEmptyTag(headers.White) && !isEmptyTag(headers.Black);
+        // A name goes into the tag of a side: without a side, read in the
+        // tags or chosen here, the server has nowhere to put it. The
+        // name fields come once "White" or "Black" is chosen.
+        var noSide = headers !== null && !sideKnown
+            && form.elements.side.value === '';
 
+        shownHeaders = headers;
         byId('field-side').hidden = sideKnown;
         byId('field-player-name').hidden = headers !== null
-            && (sideKnown || usernames.length > 0
-                || (!isEmptyTag(headers.White) && !isEmptyTag(headers.Black)));
-        byId('field-opponent-name').hidden = headers !== null
-            && !isEmptyTag(headers.White) && !isEmptyTag(headers.Black);
+            && (sideKnown || usernames.length > 0 || bothNamed || noSide);
+        byId('field-opponent-name').hidden = bothNamed || noSide;
         byId('field-game-time-control').hidden = headers !== null
             && control !== '' && control !== '?' && control !== '-';
     }
@@ -243,7 +286,12 @@
         }
         try {
             game = new window.Chess();
-            game.loadPgn(text);
+            // Some sites write the result twice at the end of their
+            // games, chess-mail.com for one. The usual readers take such
+            // a file, the server too, which ignores the second result;
+            // chess.js does not. It reads a copy without it: the area,
+            // hence what is sent, keeps the text as it was given.
+            game.loadPgn(text.replace(REPEATED_RESULT, '$1\n'));
             headers = game.getHeaders();
             moves = game.history().length;
         } catch (error) {
@@ -386,14 +434,17 @@
         }
         saveSettings();
         button.disabled = true;
-        window.fetch('submit.php', {
-            method: 'POST',
-            body: buildRequest(),
-            credentials: 'same-origin',
-            cache: 'no-store'
-        }).then(function (response) {
-            return response.json().then(function (answer) {
-                return { code: response.status, answer: answer };
+        limited(SUBMIT_SECONDS, function (signal) {
+            return window.fetch('submit.php', {
+                method: 'POST',
+                body: buildRequest(),
+                credentials: 'same-origin',
+                cache: 'no-store',
+                signal: signal
+            }).then(function (response) {
+                return response.json().then(function (answer) {
+                    return { code: response.status, answer: answer };
+                });
             });
         }).then(function (got) {
             button.disabled = false;
@@ -451,15 +502,19 @@
     function showProgress(state) {
         var bar = byId('wait-bar');
 
+        // The server counts plies, half-moves; a player counts moves.
+        // The bar keeps the finer count.
         if (state.phase === 'stockfish' && state.total > 0) {
             byId('wait-phase').textContent = 'Stockfish evaluates the game: move '
-                + state.done + ' of ' + state.total + '. This is the longest part.';
+                + Math.ceil(state.done / 2) + ' of ' + Math.ceil(state.total / 2)
+                + '. This is the longest part.';
             bar.max = state.total;
-            // The move under way is not finished yet.
+            // The ply under way is not finished yet.
             bar.value = Math.max(0, state.done - 1);
         } else if (state.phase === 'explorer') {
             byId('wait-phase').textContent = 'Opening statistics: move '
-                + state.done + ' of ' + state.total + ' at most.';
+                + Math.ceil(state.done / 2) + ' of ' + Math.ceil(state.total / 2)
+                + ' at most.';
             bar.max = 1;
             bar.value = 0;
         } else {
@@ -491,29 +546,25 @@
      */
     function fetchArchive(id) {
         var link = byId('download');
-        // An answer that never ends must not hold the result for ever:
-        // past this delay the fetch fails, and the link falls back on
-        // the server.
-        var limit = new window.AbortController();
-        var timer = window.setTimeout(function () {
-            limit.abort();
-        }, ARCHIVE_SECONDS * 1000);
 
-        return window.fetch('download.php?id=' + encodeURIComponent(id), {
-            credentials: 'same-origin',
-            cache: 'no-store',
-            signal: limit.signal
-        }).then(function (response) {
-            var named = /filename="([A-Za-z0-9.-]+)"/.exec(
-                response.headers.get('Content-Disposition') || ''
-            );
-            if (!response.ok) {
-                throw new Error('archive not served');
-            }
-            link.download = named ? named[1] : 'analysis.zip';
-            return response.blob();
-        }).finally(function () {
-            window.clearTimeout(timer);
+        // An answer that never ends must not hold the result for ever:
+        // past the delay the fetch fails, and the link falls back on the
+        // server.
+        return limited(ARCHIVE_SECONDS, function (signal) {
+            return window.fetch('download.php?id=' + encodeURIComponent(id), {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                signal: signal
+            }).then(function (response) {
+                var named = /filename="([A-Za-z0-9.-]+)"/.exec(
+                    response.headers.get('Content-Disposition') || ''
+                );
+                if (!response.ok) {
+                    throw new Error('archive not served');
+                }
+                link.download = named ? named[1] : 'analysis.zip';
+                return response.blob();
+            });
         }).then(function (blob) {
             archiveUrl = window.URL.createObjectURL(blob);
             link.href = archiveUrl;
@@ -544,6 +595,7 @@
             : 'Paste this prompt into a conversation with an AI: it carries '
                 + 'the game and the evaluations, no attachment is needed.';
         setMessage('result-message', '', '');
+        byId('result-warning').textContent = RESULT_HELD;
         resultPending = true;
         // Not before the archive is in the page: leaving the result
         // while it is fetched would hand over a download on the form.
@@ -567,6 +619,12 @@
             link.href = 'download.php?id=' + encodeURIComponent(id);
             link.textContent = 'Download the archive';
             link.classList.remove('btn-waiting');
+            // Nothing was saved, and the result is still on the server:
+            // the page says what is true.
+            byId('result-how').textContent = 'Download the archive with the link '
+                + 'below, then paste this prompt into a conversation with an AI, '
+                + 'with the archive as an attachment.';
+            byId('result-warning').textContent = RESULT_ON_SERVER;
         });
     }
 
@@ -624,12 +682,15 @@
         // A page that takes an analysis back after a reload says so
         // until the server has heard it: the departure that the reload
         // announced is cancelled.
-        window.fetch('status.php?id=' + encodeURIComponent(asked) + (comeback ? '&back=1' : ''), {
-            credentials: 'same-origin',
-            cache: 'no-store'
-        }).then(function (response) {
-            return response.json().then(function (state) {
-                return { code: response.status, state: state };
+        limited(POLL_SECONDS_MAX, function (signal) {
+            return window.fetch('status.php?id=' + encodeURIComponent(asked) + (comeback ? '&back=1' : ''), {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                signal: signal
+            }).then(function (response) {
+                return response.json().then(function (state) {
+                    return { code: response.status, state: state };
+                });
             });
         }).then(function (got) {
             comeback = false;
@@ -684,6 +745,12 @@
     byId('pgn').addEventListener('input', describeGameSoon);
     byId('pgn-file').addEventListener('change', openGameFile);
     byId('usernames').addEventListener('input', describeGameSoon);
+    // Choosing a side brings the name fields, which need one.
+    Array.prototype.forEach.call(form.elements.side, function (radio) {
+        radio.addEventListener('change', function () {
+            askWhatIsMissing(shownHeaders);
+        });
+    });
     byId('forget').addEventListener('click', forgetSettings);
     byId('alert-close').addEventListener('click', closeAlert);
     byId('copy').addEventListener('click', copyPrompt);
@@ -702,18 +769,22 @@
         }
     });
 
-    // A page that goes away during the wait tells the server, which
-    // stops the analysis a few seconds later instead of waiting for the
-    // heartbeats to run out. A reload goes through here too: the page
-    // comes back, asks for news again, and the server carries on.
+    // A page that goes away while the server still holds its analysis,
+    // running or done, says that it is leaving: the server stops the
+    // analysis, or erases its result, a few seconds later, instead of
+    // waiting for a much longer delay. A reload goes through here too:
+    // the page comes back, says so with its first request for news, and
+    // the server carries on. "Leaving" is never "I hold the result":
+    // only release() says that, once the page really holds it.
     window.addEventListener('pagehide', function () {
         var fields;
 
-        if (job === null || resultPending || !window.navigator.sendBeacon) {
+        if (job === null || !window.navigator.sendBeacon) {
             return;
         }
         fields = new URLSearchParams();
         fields.set('id', job);
+        fields.set('leaving', '1');
         window.navigator.sendBeacon('release.php', fields);
     });
 

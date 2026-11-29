@@ -65,10 +65,21 @@ install -o root -g ianalyze-web -m 640 /opt/ianalyze-web/app/deploy/ianalyze-web
 Every setting of that file is commented out, at its default: edit what
 the machine calls for, the depth and the threads first.
 
+The opening statistics come from the explorer of Lichess, which only
+answers with a token. Take one: it is free, as is the account on Lichess
+that it needs, and it is created without ticking any permission. Create
+it for this application only, on
+<https://lichess.org/account/oauth/token>, once logged in to Lichess.
+Only the server holds it: the players need no account.
+
 The token file belongs to the worker, and holds the token alone, without
-`LICHESS_TOKEN=` and without quotes. Create a token for this application
-only, on <https://lichess.org/account/oauth/token>, once logged in to
-Lichess.
+`LICHESS_TOKEN=` and without quotes.
+
+If you really want none, leave the file empty and set `enabled = no`
+under `[explorer]` in the settings: the analysis is done on the engine
+alone, without the opening statistics, and the catalog of step 5 is not
+needed, only its check. With
+`enabled = yes` and an empty file, every analysis fails.
 
 ```bash
 install -o ianalyze-web -g ianalyze-web -m 600 /dev/null /etc/ianalyze-web/lichess_token
@@ -78,19 +89,30 @@ install -o ianalyze-web -g ianalyze-web -m 600 /dev/null /etc/ianalyze-web/liche
 vi /etc/ianalyze-web/lichess_token
 ```
 
-```bash
-cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
-```
-
 ## 5. The catalog of openings
 
-It downloads five files from the repository of Lichess on GitHub and
-writes `/var/lib/ianalyze-web/catalog.tsv`. Run it again to update the
-catalog.
+The command downloads five files from the repository of Lichess on
+GitHub and writes `/var/lib/ianalyze-web/catalog.tsv`. Run it again to
+update the catalog.
 
 ```bash
 cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web install-catalog
 ```
+
+Then check the whole: the settings, the engine, the token and the catalog.
+
+```bash
+cd /opt/ianalyze-web/app && ../venv/bin/python -m ianalyze_web check-config
+```
+
+```text
+Configuration read: /etc/ianalyze-web/ianalyze-web.ini
+Stockfish: ready.
+Lichess token: ready.
+Catalog of openings: ready.
+```
+
+A line that does not end with "ready." says what is missing and how to get it. Without a token, the last two lines give way to one that says the explorer is disabled.
 
 ## 6. The web server joins the group of the worker
 
@@ -152,7 +174,8 @@ block, to be adapted: on a server that already has its own, move the
 locations into the existing `server` block. The user that joins the
 group in step 6 is the one of the php-fpm pool, `www-data` on Debian,
 not the one of nginx if they differ: only PHP enters the exchange
-directory.
+directory. This configuration was tried on nginx 1.24.0 with php-fpm
+8.3, not on the nginx of Debian 13.
 
 ```bash
 cp /opt/ianalyze-web/app/deploy/nginx/ianalyze-web.conf /etc/nginx/sites-available/
@@ -166,22 +189,52 @@ ln -s /etc/nginx/sites-available/ianalyze-web.conf /etc/nginx/sites-enabled/
 nginx -t && systemctl reload nginx
 ```
 
+### Behind a reverse proxy or a CDN
+
+The web server must then take the address of the visitor from the
+header that the proxy sets, with `mod_remoteip` under Apache or
+`real_ip_header` under nginx: see "The address of the visitor" in
+[docs/TECHNICAL.md](../docs/TECHNICAL.md), section 9.
+
 ## 9. Checks
 
 The page answers 200 with its content security policy, the PHP includes
 answer 403, and a deposit without a game is refused with a reason.
-Replace `example.org` with the name of your server:
+Replace `example.org` with the name of your server; under each
+command, what it must print:
 
 ```bash
 curl -sI https://example.org/ianalyze/ | grep -i -E '^HTTP|content-security'
 ```
 
+```text
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+```
+
+On a server that speaks HTTP/2, the first line reads `HTTP/2 200` and
+the name of the header comes in lowercase, `content-security-policy:`.
+A server that sets a content security policy of its own elsewhere shows
+a second such line: ours is the one above.
+
+The PHP includes are refused:
+
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' https://example.org/ianalyze/lib/exchange.php
 ```
 
+```text
+403
+```
+
+A deposit without a game is refused, with its reason:
+
 ```bash
 curl -s -X POST https://example.org/ianalyze/submit.php
+```
+
+```text
+{"status":"error","message":"Give either a game (PGN) or a Lichess address, not both."}
 ```
 
 Then open the page in a browser and send a short game.
@@ -193,15 +246,20 @@ cd /opt/ianalyze-web/app && git pull && systemctl restart ianalyze-web
 ```
 
 Restarting the worker stops the analysis under way and erases
-everything it holds. After a change of
+everything it holds. `git pull` does not touch what the installation
+copied out of the repository: after a change of
 `deploy/apache2/ianalyze-web.conf`, copy it again and reload Apache, as
-in step 8.
+in step 8; under nginx, carry the change over to your own file and
+reload nginx; after a change of `deploy/systemd/ianalyze-web.service`,
+copy it again and run `systemctl daemon-reload` before the restart, as
+in step 7. The CHANGELOG says when a version asks for it.
 
 ## Uninstalling
 
 [uninstall.sh](uninstall.sh) undoes the steps above, the worker first
 and its user last: the service and its unit, the configuration of the
-web server, the group that `www-data` joined, `/opt/ianalyze-web`,
+web server, the membership of `www-data` in the group of the worker,
+`/opt/ianalyze-web`,
 `/var/lib/ianalyze-web`, `/run/ianalyze-web`, then the user of the
 worker. It shows what it is about to do and asks before doing it.
 First, to see without touching anything:
@@ -221,7 +279,10 @@ What it leaves, on purpose:
 
 - `/etc/ianalyze-web`, the settings and the Lichess token, handed over
   to root alone. `--purge` removes it too, but not the token, which is
-  moved to `/root/ianalyze-web.lichess_token`, for root alone;
+  moved to `/root/ianalyze-web.lichess_token`, for root alone, or to
+  that name followed by the date when a token is already there. Kept,
+  the directory is not kept for a new installation: its step 4 writes
+  the settings again and empties the token file;
 - under nginx, the file in `sites-available`, which you adapted or
   merged into a server block of yours: only its link in `sites-enabled`
   is removed;
@@ -229,9 +290,9 @@ What it leaves, on purpose:
   serve something else;
 - the token itself, which is revoked on lichess.org.
 
-`--yes` skips the question. If the worker runs under something else than
-systemd, stop it first: the script refuses to remove anything under a
-worker that still runs.
+`--yes` skips the question. If the worker runs under anything other
+than systemd, stop it first: the script stops before it removes the
+application while a worker still runs.
 
 A new installation takes back the token that `--purge` put aside, at
 step 4, in place of the editor: the file keeps the owner and the mode

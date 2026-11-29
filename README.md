@@ -11,7 +11,7 @@
 
 Version française : [README.fr.md](README.fr.md)
 
-IAnalyze-web is [IAnalyze](https://github.com/deuza/IAnalyze) in a web page: it prepares the analysis of one of your chess games by an LLM *(called the analyst in the rest of this document)*, Claude above all.
+IAnalyze-web is a web page that prepares the analysis of one of your chess games by an LLM *(called the analyst in the rest of this document)*, Claude above all.
 
 You paste a game, or give the address of a Lichess game, and you answer a few questions. The server gathers the figures: the Stockfish evaluation of each move, with the best move and its continuation behind each weak move, the statistics of the Lichess explorer and the names of the openings.\
 You get them back as a zip archive, with the prompt that goes with it, or as a short prompt alone.
@@ -23,7 +23,9 @@ The LLM explains, it does not compute: the evaluations come from Stockfish, the 
 
 *The page produces no analysis: it gives the analyst reliable figures, and the prompt makes it stick to them.*
 
-For a same game, the same answers and the same settings, the archive and the prompts are those that the command line of IAnalyze 5.0.1 writes, apart from the lines that name the program and the source of the game (see [docs/TECHNICAL.md](docs/TECHNICAL.md)).
+What the server checks, queries and writes is described file by file in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+
+The page, its messages, the archive and the prompt are in English, and the analysis is asked for in English.
 
 ## Contents
 
@@ -43,20 +45,20 @@ For a same game, the same answers and the same settings, the archive and the pro
 
 ## 1. Using the page
 
-The page is made for a desktop browser. Nothing is to be installed on your side, and no account is asked for.
+The page is made for a desktop browser, with JavaScript. Nothing is to be installed on your side, and no account is asked for.
 
 ### The game
 
 Two ways to give it:
 
 - **Paste a PGN**: a single game, in standard chess, from the initial position, in English notation (K, Q, R, B, N). The page reads it at once and sums it up in a line: `MyUsername - Opponent, *, 5 moves`. Instead of pasting, you can open a `.pgn` file with the button below the area: your browser reads it and puts its text there, as if you had pasted it.
-- **Lichess game**: its address, `https://lichess.org/AbCdEfGh` or `https://lichess.org/game/AbCdEfGh`, or its identifier of 8 characters. An address that ends with `/white` or `/black` also tells which side you had.
+- **Lichess game**: its address, `https://lichess.org/AbCdEfGh` or `https://lichess.org/game/AbCdEfGh`, or its identifier of 8 or 12 characters. An address that ends with `/white` or `/black` also tells which side you had.
 
-The summary under the PGN is a comfort, not a verdict: the server reads the game again, with stricter rules, and has the last word in both directions. A game that the page does not manage to read can still be sent.
+The summary under the PGN is a comfort, not a verdict: the server reads the game again, with its own rules, and has the last word in both directions. A game that the page does not manage to read can still be sent.
 
 ### The questions
 
-They are those of IAnalyze. All are optional: an empty field keeps its default, shown in grey.
+All are optional: an empty field keeps its default, shown in grey.
 
 | About you | |
 |---|---|
@@ -70,11 +72,11 @@ These four answers do not depend on a game: they are kept in your browser for th
 | About this game | |
 |---|---|
 | Scope | the first N moves, or the whole game |
-| What you want to understand | what you want to understand |
+| What you want to understand | in your own words; left open by default |
 | Particular context | time trouble, fatigue, unknown opening, particular opponent |
-| Other comments to include in the final PGN | other comments to include |
+| Other comments to include in the final PGN | in your own words; none by default |
 
-The side you played, your name, the name of your opponent and the time control of the game are only asked when the game does not give them.
+The side you played, your name, the name of your opponent and the time control of the game are only asked when the game does not give them. A name is asked once the side is known: it goes into the tag of that side.
 
 ### The wait
 
@@ -99,11 +101,11 @@ Either way, the analyst returns your game annotated move by move, in PGN: a game
 
 From that moment the result only exists in the page: copy the prompt, and check that the archive is saved, before you close or reload it.
 
-What the archive holds, and how to check the PGN that the analyst returns, is described in the documentation of [IAnalyze](https://github.com/deuza/IAnalyze): the archive is the same, and its checker, `verify-analysis.py`, reads it as it is.
+What the archive holds is described in [docs/TECHNICAL.md](docs/TECHNICAL.md), section 7.
 
 ## 2. Choosing an LLM
 
-**Go for Claude**: this is the advice of IAnalyze, and it comes from the trials described in its documentation (`docs/TRIALS.md`). The other LLMs were only tried on their free plans.
+**Go for Claude**: this advice comes from the trials of the author, on real games. The other LLMs were only tried on their free plans.
 
 | Route | What the LLM needs | In the trials |
 |---|---|---|
@@ -118,7 +120,8 @@ Nothing.
 
 - The game, the answers and the result live in memory (`/run`), never on a disk, and only as long as they are needed.
 - The page takes the result as soon as the analysis is done, and has the server erase it at once.
-- An analysis whose page is closed is stopped and erased within seconds; one whose page stops asking for news, after three minutes.
+- An analysis whose page is closed is stopped and erased within seconds, and so is its result if it had just ended; one whose page stops asking for news without a word, a browser that crashed or fell asleep, after three minutes.
+- A result that its page neither takes nor leaves is erased after 15 minutes (`result_ttl`).
 - The journal of the service names neither a move, nor a player, nor an address.
 - No account, no cookie, no session, no database.
 
@@ -126,14 +129,14 @@ What the web server itself writes in its access log, an address and a time for e
 
 ## 4. Installation
 
-For a Debian 13 (Trixie) server that already runs Apache, or nginx, with php-fpm. The steps, one command at a time, are in [deploy/INSTALL.md](deploy/INSTALL.md); the page is then served under `/ianalyze/`. [deploy/uninstall.sh](deploy/uninstall.sh) undoes them.
+For a Debian 13 (Trixie) server that already runs Apache, or nginx, with php-fpm. It was also tried on Ubuntu 24.04, with Python 3.13, where its whole test suite passes; nothing else is aimed at. The steps, one command at a time, are in [deploy/INSTALL.md](deploy/INSTALL.md); the page is then served under `/ianalyze/`. [deploy/uninstall.sh](deploy/uninstall.sh) undoes them.
 
 What it takes:
 
 - Python 3.13, that of Trixie, and [python-chess](https://python-chess.readthedocs.io/en/latest/) in a virtual environment of its own: Debian does not package it
-- Stockfish: `apt install stockfish`
+- **Stockfish**, without which nothing is analysed: every figure of an analysis is one of its evaluations. `apt install stockfish`
 - PHP 8 through php-fpm, without any extension
-- A Lichess token, for the opening statistics. Without one, set `enabled = no` in the settings: the analysis is done without them
+- **A Lichess token**, strongly recommended: the opening statistics, hence the move where the game leaves the theory, come from the explorer of [Lichess](https://lichess.org/), which only answers with one. It is free: an account on Lichess, itself free, then a token created without ticking any permission. Only the server holds it; the players need no account. Without one, set `enabled = no` in the settings: the analysis is done on the engine alone
 
 What the installation puts in place:
 
@@ -170,7 +173,7 @@ systemctl restart ianalyze-web
 - [deploy/INSTALL.md](deploy/INSTALL.md): the installation, step by step, for Apache and for nginx
 - [docs/TECHNICAL.md](docs/TECHNICAL.md): how it works, the exchange between the web front and the worker, the hardening, the tests, and how to take over the code
 - [CHANGELOG.md](CHANGELOG.md): the history of the versions
-- [IAnalyze](https://github.com/deuza/IAnalyze): the command line this page comes from, its archive, its prompts, its checker and the trials of the LLMs
+- For the curious: [IAnalyze](https://github.com/deuza/IAnalyze), the command-line tool that served as the proof of concept. It is a tool of its own; its checker, `verify-analysis.py`, reads an archive made here as it is
 
 ## Licenses
 

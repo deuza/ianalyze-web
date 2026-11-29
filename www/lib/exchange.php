@@ -10,8 +10,8 @@
  *
  *     incoming/request.json   the single slot: the request being served
  *     incoming/beat.<id>      heartbeat of the page
- *     incoming/done.<id>      the page has fetched the result
- *     incoming/gone.<id>      the page is leaving during the analysis
+ *     incoming/done.<id>      the page holds the result
+ *     incoming/gone.<id>      the page is leaving, whatever the state
  *     incoming/back.<id>      the page is back, after a reload
  *     jobs/<id>/state.json    progress, then outcome
  *     jobs/<id>/*.zip, *.prompt.txt
@@ -143,9 +143,12 @@ function iaw_expect(string $method): void
  * Refuses a request sent by the page of another site: a form elsewhere
  * must not start an analysis here in the name of a visitor.
  *
- * Browsers send Origin with every POST made by a page, and
- * Sec-Fetch-Site with every request. A client that sends neither, curl
- * for example, is not a browser acting behind the back of its user.
+ * Browsers send Origin with a POST made by a page, and Sec-Fetch-Site
+ * with every request over HTTPS. A client that sends neither, curl for
+ * example, is not a browser acting behind the back of its user.
+ *
+ * Only the deposit is guarded this way: the other entry points ask for
+ * the identifier of an analysis, which is the key.
  */
 function iaw_same_site_only(): void
 {

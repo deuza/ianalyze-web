@@ -8,7 +8,9 @@ import subprocess
 import tempfile
 import unittest
 
+from ianalyze_web.answers import ANSWER_FIELDS, MAX_ANSWER
 from ianalyze_web.config import Config, check_config, read_config
+from ianalyze_web.worker import FRONT_PGN_MAX
 
 from .helpers import TESTS
 
@@ -175,6 +177,119 @@ class Nginx(unittest.TestCase):
             self.assertEqual(path.split("/")[0], "www", path)
 
 
+class TwoSides(unittest.TestCase):
+    """What the PHP front and the Python worker must name alike."""
+
+    PHP = (TESTS.parent / "www" / "lib" / "exchange.php").read_text(
+        encoding="utf-8"
+    )
+
+    def constant(self, name: str) -> str:
+        found = re.search(r"const %s = ([^;]+);" % name, self.PHP)
+        assert found is not None, name
+        return found.group(1)
+
+    def test_answer_fields(self) -> None:
+        fields = re.findall(r"'(\w+)'", self.constant("IAW_ANSWER_FIELDS"))
+        self.assertEqual(fields, list(ANSWER_FIELDS))
+        script = (TESTS.parent / "www" / "app.js").read_text(encoding="utf-8")
+        for field in fields:
+            with self.subTest(field=field):
+                self.assertIn("'%s'" % field, script)
+
+    def test_bounds(self) -> None:
+        self.assertEqual(int(self.constant("IAW_ANSWER_MAX")), MAX_ANSWER)
+        self.assertEqual(
+            int(self.constant("IAW_PGN_BYTES_MAX")), FRONT_PGN_MAX
+        )
+
+    def test_exchange_directory(self) -> None:
+        self.assertEqual(
+            self.constant("IAW_EXCHANGE_DIR").strip("'"),
+            Config().exchange_dir,
+        )
+
+    def test_phases(self) -> None:
+        phases = re.findall(r"'(\w+)'", self.constant("IAW_PHASES"))
+        self.assertEqual(phases, ["starting", "explorer", "stockfish"])
+        package = "".join(
+            (TESTS.parent / "ianalyze_web" / name).read_text(encoding="utf-8")
+            for name in ("worker.py", "explorer.py", "engine.py")
+        )
+        for phase in phases:
+            with self.subTest(phase=phase):
+                self.assertIn('"%s"' % phase, package)
+
+    def test_marks(self) -> None:
+        worker = (TESTS.parent / "ianalyze_web" / "worker.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('("beat", "done", "gone", "back")', worker)
+        front = "".join(
+            (TESTS.parent / "www" / name).read_text(encoding="utf-8")
+            for name in ("status.php", "release.php")
+        )
+        self.assertEqual(
+            sorted(set(re.findall(r"iaw_mark\('(\w+)'", front))),
+            ["back", "beat", "done", "gone"],
+        )
+
+
+class Checks(unittest.TestCase):
+    """What step 9 of INSTALL says the checks must print."""
+
+    def test_expected_answers_are_the_real_ones(self) -> None:
+        policy = re.search(
+            r'Header always set Content-Security-Policy "([^"]+)"', APACHE
+        )
+        assert policy is not None
+        submit = (TESTS.parent / "www" / "submit.php").read_text(
+            encoding="utf-8"
+        )
+        refusal = re.search(r"iaw_refuse\('(Give either [^']+)'\);", submit)
+        assert refusal is not None
+        for document in (INSTALL, INSTALL_FR):
+            outputs = re.findall(r"```text\n(.*?)```", document, re.DOTALL)
+            self.assertEqual(
+                outputs[1:4],
+                [
+                    "HTTP/1.1 200 OK\nContent-Security-Policy: %s\n"
+                    % policy.group(1),
+                    "403\n",
+                    '{"status":"error","message":"%s"}\n' % refusal.group(1),
+                ],
+            )
+
+
+class OwnDocumentation(unittest.TestCase):
+    """The documentation stands on its own: the command-line tool that
+    came first is named once, for the curious, and nothing is explained
+    by sending the reader to it."""
+
+    def test_the_other_repository_is_named_once(self) -> None:
+        root = TESTS.parent
+        link = "github.com/deuza/IAnalyze"
+        for name, count in (
+            ("README.md", 1),
+            ("README.fr.md", 1),
+            ("docs/TECHNICAL.md", 0),
+            ("docs/TECHNICAL.fr.md", 0),
+            ("deploy/INSTALL.md", 0),
+            ("deploy/INSTALL.fr.md", 0),
+        ):
+            with self.subTest(document=name):
+                text = (root / name).read_text(encoding="utf-8")
+                self.assertEqual(text.count(link), count)
+                # The name of this project apart, the word only appears
+                # on the line that names the other tool.
+                lines = [
+                    line
+                    for line in text.replace("IAnalyze-web", "").splitlines()
+                    if "IAnalyze" in line
+                ]
+                self.assertEqual(len(lines), count, lines)
+
+
 class Uninstall(unittest.TestCase):
     SCRIPT = DEPLOY / "uninstall.sh"
 
@@ -265,7 +380,8 @@ class Uninstall(unittest.TestCase):
         self.assertIn('run chmod 600 "$SAVED_TOKEN"', self.text)
         self.assertRegex(
             self.text,
-            r"SAVED_TOKEN=/root/ianalyze-web\.lichess_token\.\$\(date [^)]+\)\n"
+            r"SAVED_TOKEN=/root/ianalyze-web\.lichess_token"
+            r"\.\$\(date [^)]+\)\n"
             r"else\n\s+SAVED_TOKEN=/root/ianalyze-web\.lichess_token\n",
         )
         for document in (INSTALL, INSTALL_FR):

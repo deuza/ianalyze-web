@@ -7,6 +7,120 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-29
+
+The first version whose number commits to something: the application
+runs in production, its code was audited as a whole, and
+`docs/TECHNICAL.md` now says what a version guarantees. An installation
+of 0.1.2 copies the unit of the worker again and runs
+`systemctl daemon-reload` before it restarts the worker; nothing else
+is to be copied.
+
+### Added
+
+- `docs/TECHNICAL.md`, section 12: what a version guarantees, and what
+  stays internal.
+- `check-config` also says whether the engine, the Lichess token and
+  the catalog of openings are there, one line each, and ends with 1 if
+  something is missing: what a collection would only meet at the first
+  analysis. `deploy/INSTALL.md` runs it after the catalog, and shows
+  what it prints.
+- `docs/TECHNICAL.md` describes the collection itself: the checks of
+  the game, the requests to the explorer, the engine, each file of the
+  archive and the prompt templates.
+- What to set on a web server that sits behind a reverse proxy or a
+  CDN, tried with `mod_remoteip` and with `real_ip_header`.
+- The detective of the icon next to the title of the page.
+- The deposit and the requests for news give up after a delay, 60 and
+  30 seconds, as the fetch of the archive already did: the page says
+  that the server could not be reached, or asks again, instead of
+  waiting for ever without a word.
+- The unit of the worker stops starting it again after five failures in
+  a minute, on a wrong settings file for example. An installation takes
+  it by copying the unit again, then `systemctl daemon-reload`.
+
+### Changed
+
+- The documentation stands on its own: it no longer sends the reader to
+  the repository of IAnalyze, the command-line tool that came first,
+  which is named once, for the curious.
+- Stockfish is presented as what it is, the one thing nothing works
+  without, and the Lichess token as strongly recommended: free, created
+  without any permission, held by the server alone.
+- `release.php` tells two things apart. With `leaving=1`, sent by a page
+  that goes away, it marks a departure whatever the state of the
+  analysis. Without it, the page says that it holds the result, which is
+  refused with 409 while the analysis runs. The origin of the request is
+  no longer looked at there: the identifier is the key.
+- A page that leaves also has a result that waits erased `leave_grace`
+  seconds later, where only a running analysis was stopped.
+- The archive no longer carries paths of the server: `collection.json`
+  names the token file, the catalog and the engine by their last
+  component, and `summary.md` the engine likewise.
+- During the rest that follows an HTTP 429, `summary.md` says that the
+  explorer was left alone after it, no longer that it is disabled in
+  the configuration.
+- The name of the opponent given by the player fills an empty tag also
+  when the side was read in the tags of the game.
+- The wait tells its progress in moves, no longer in plies under the
+  name of moves.
+- The page asks for the names of the players once a side is known: a
+  name goes into the tag of a side.
+- The README names Ubuntu 24.04 next to Debian 13: the application was
+  tried there too.
+- `deploy/INSTALL.md` shows, under each check of its step 9, what the
+  command must print, says how to install without a Lichess token, and
+  what an update must copy again.
+- `deploy/uninstall.sh` shows in its plan the reload of systemd and the
+  removal of the group.
+- The Apache configuration loses a line that had no effect; nothing is
+  to be copied again for it.
+
+### Removed
+
+- Code that nothing used, most of it inherited from the command line of
+  IAnalyze: what was specific to macOS, four conditions of the prompt
+  templates that no template tested or that were always true, with the
+  branch of the full template for a collection without the answers of
+  the player, and defaults and branches that no caller reached. The
+  prompts rendered do not change.
+
+### Fixed
+
+- A game whose result is written twice at the end, as chess-mail.com
+  exports them, was called unreadable by the page, in red, and every
+  question was asked again, although the server reads such a game and
+  so do the usual chess programs. The page now reads it too; what is
+  sent stays the text as it was given.
+- A page reloaded just as its analysis ended, before it knew, lost its
+  result: its departure was taken for "the result is fetched".
+- A page closed just before its analysis ended left the result on the
+  server for `result_ttl` seconds.
+- Two rare errors of the worker, a state or a folder that cannot be
+  written, put the identifier of the analysis in the journal, and the
+  first left the page reading the progress of a collection that was
+  over.
+- With an engine that misbehaves, python-chess could write a position
+  on the standard error, hence in the journal.
+- The page asked for names that the server then ignored: that of the
+  opponent when the side came from the tags, both when no side was
+  known.
+- When the archive could not be taken into the page, the page still
+  said that the browser was saving it and that the result had left the
+  server.
+- A request larger than PHP accepts was told to give a game or an
+  address; it is now told that it is too large.
+- A purge between two calls could make `download.php` log a path.
+
+### Security
+
+- A game given by its Lichess address made the server ask Lichess for
+  it at each deposit, without a pause, and an HTTP 429 of that export
+  was not heeded: a visitor could make the server hammer Lichess. Two
+  such downloads are now spaced by `pause` seconds, and a 429 of the
+  export rests Lichess for `explorer_rest` seconds, like one of the
+  explorer; meanwhile the page asks for the PGN instead.
+
 ## [0.1.2] - 2026-11-29
 
 ### Added
@@ -148,7 +262,8 @@ For the administrator:
 - A test suite, `python3 -m unittest`, with a fake UCI engine, a fake
   explorer, the front under `php -S` and the page in a browser.
 
-[unreleased]: https://github.com/deuza/ianalyze-web/compare/v0.1.2...HEAD
+[unreleased]: https://github.com/deuza/ianalyze-web/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/deuza/ianalyze-web/compare/v0.1.2...v1.0.0
 [0.1.2]: https://github.com/deuza/ianalyze-web/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/deuza/ianalyze-web/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/deuza/ianalyze-web/releases/tag/v0.1.0

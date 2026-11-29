@@ -27,7 +27,7 @@ def is_regular_file(candidate: pathlib.Path) -> bool:
 
 #: Control characters removed from a text before display: C0 set except
 #: tab and line feed, DEL, then C1 set. An escape sequence coming from a
-#: PGN or from a file name must never reach your terminal.
+#: PGN must never reach a terminal, a journal or the page.
 RE_CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 #: Separators that a value fitting on one line must not contain: tabs,
@@ -234,34 +234,22 @@ def decode_bytes(raw: bytes) -> tuple[str, str, list[str]]:
     return text, encoding, remarks
 
 
-def read_text_file(
-    path: pathlib.Path, role: str
-) -> tuple[str, str, list[str]]:
+def read_text(path: pathlib.Path, role: str) -> str:
     """
     Reads a text file whatever its encoding, and reports what departs from
     UTF-8 with a "Warning" line in the log.
 
-    Returns the text, the encoding chosen and the remarks, like
-    decode_bytes. Only an error accessing the file stops the script.
+    Returns the text, decoded like decode_bytes does. Only an error
+    accessing the file stops the script.
     """
     try:
         raw = path.read_bytes()
     except OSError as err:
         raise SystemExit("Cannot read (%s): %s" % (role, err)) from err
-    text, encoding, remarks = decode_bytes(raw)
+    text, _encoding, remarks = decode_bytes(raw)
     for remark in remarks:
         log("Warning, %s: %s." % (role, remark))
-    return text, encoding, remarks
-
-
-def read_text(path: pathlib.Path, role: str) -> str:
-    """
-    Reads a text file, with a clear message on failure.
-
-    The encoding is detected by read_text_file; this short form is
-    used when only the text matters, for the instructions for example.
-    """
-    return read_text_file(path, role)[0]
+    return text
 
 
 def write_text(path: pathlib.Path, text: str) -> None:
@@ -295,17 +283,13 @@ def write_text(path: pathlib.Path, text: str) -> None:
         raise
 
 
-def mask_home(value: str) -> str:
+def file_name(path: str) -> str:
     """
-    Writes a path under the home folder with "~", as the shell does: the
-    name of that folder, the login of the user most often, does not go to
-    the LLM with the archive. Any other value is returned as it is. A home
-    folder reduced to "/" is not masked, every path would start with it.
+    The last component of a path of the server, for what goes into the
+    archive: the player and the LLM learn which engine or which file was
+    used, not where the server keeps it.
     """
-    home = os.path.expanduser("~").rstrip(os.sep)
-    if home and (value == home or value.startswith(home + os.sep)):
-        return "~" + value[len(home) :]
-    return value
+    return os.path.basename(path.rstrip(os.sep)) or path
 
 
 def plural(number: int, word: str) -> str:

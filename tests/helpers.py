@@ -74,6 +74,40 @@ def write_token(folder: pathlib.Path) -> str:
     return str(file)
 
 
+#: Runs the command line of the package with the explorer of the tests,
+#: and with their export of the games when IANALYZE_WEB_TEST_EXPORT names
+#: one: nothing in the tests reaches Lichess.
+RUNNER = (
+    "import os, sys\n"
+    "from ianalyze_web import explorer, source\n"
+    "from ianalyze_web.__main__ import main\n"
+    "explorer.EXPLORER_DATABASES['lichess']['url'] = sys.argv[1]\n"
+    "if 'IANALYZE_WEB_TEST_EXPORT' in os.environ:\n"
+    "    source.EXPORT_URL = os.environ['IANALYZE_WEB_TEST_EXPORT']\n"
+    "raise SystemExit(main(sys.argv[2:]))\n"
+)
+
+
+class FakeExport(http.server.BaseHTTPRequestHandler):
+    """
+    Export of the games of Lichess: the game of the tests for every
+    identifier, or the HTTP code set in `code`.
+    """
+
+    code: typing.ClassVar[int] = 200
+    requests: typing.ClassVar[list[str]] = []
+
+    def do_GET(self) -> None:
+        type(self).requests.append(self.path)
+        self.send_response(type(self).code)
+        self.send_header("Content-Type", "application/x-chess-pgn")
+        self.end_headers()
+        self.wfile.write(GAME if type(self).code == 200 else b"refused")
+
+    def log_message(self, *_arguments: object) -> None:
+        """Nothing on standard error."""
+
+
 class FakeExplorer(http.server.BaseHTTPRequestHandler):
     """
     Explorer that knows every position: 1000 games, the move played

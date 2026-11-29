@@ -21,6 +21,17 @@ class Templates(unittest.TestCase):
                 path = template_path(prompt_only)
                 check_template(read_template(path), str(path))
 
+    def test_every_known_condition_is_used(self) -> None:
+        # A condition that no template tests is computed for nothing: it
+        # does not come back without a template that needs it.
+        used = set()
+        for prompt_only in (False, True):
+            for line in read_template(template_path(prompt_only)).split("\n"):
+                words = line.split()
+                if words[:2] == ["#!", "if"]:
+                    used.add(words[-1])
+        self.assertEqual(used, set(PROMPT_CONDITIONS))
+
     def test_short_template_places_the_game(self) -> None:
         template = read_template(template_path(True))
         self.assertTrue(

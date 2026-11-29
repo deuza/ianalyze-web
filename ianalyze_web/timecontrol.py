@@ -157,10 +157,10 @@ def time_control_from_tag(control: str) -> dict | None:
 def speed_category(initial: int, increment: int) -> str:
     """Lichess category of a real-time time control (SPEED_CATEGORIES)."""
     estimated = initial + ESTIMATED_MOVES * increment
-    for threshold, name in SPEED_CATEGORIES:
-        if estimated >= threshold:
-            return name
-    return SPEED_CATEGORIES[-1][1]
+    # The last threshold is 0: one of them always matches.
+    return next(
+        name for threshold, name in SPEED_CATEGORIES if estimated >= threshold
+    )
 
 
 def describe_time_control(time_control: dict) -> str:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -12,6 +13,12 @@ from .text import decode_bytes
 
 #: Public PGN export, requires no authentication.
 EXPORT_URL = "https://lichess.org/game/export/{id}"
+
+#: Set at the first HTTP 429 of the process, from the export of a game
+#: as from the explorer: Lichess asks this server to slow down. The
+#: command line reads this flag to tell the worker, however the
+#: collection ends.
+RATE_LIMIT_SEEN = threading.Event()
 
 #: Identifier as it is typed: 8 characters for the game, 12 for the view
 #: of one player. Requiring the exact length avoids taking a missing file
@@ -168,6 +175,14 @@ def download_pgn(identifier: str, timeout: int) -> str:
                 log("Warning, downloaded PGN: %s." % remark)
             return text
     except urllib.error.HTTPError as err:
+        if err.code == 429:
+            # The same rule as for the explorer: no second try, and the
+            # worker is told, so that it leaves Lichess alone for a while.
+            RATE_LIMIT_SEEN.set()
+            raise SystemExit(
+                "Lichess asks this server to slow down (HTTP 429): the "
+                "game cannot be fetched for now. Paste its PGN instead."
+            ) from err
         raise SystemExit(
             "PGN export: HTTP %d for the game %s." % (err.code, identifier)
         ) from err

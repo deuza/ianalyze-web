@@ -46,6 +46,11 @@ $source = iaw_param($_POST, 'source');
 $pgn    = ($pgn !== null && trim($pgn) !== '') ? $pgn : null;
 $source = ($source !== null && trim($source) !== '') ? trim($source) : null;
 
+if ($pgn === null && $source === null && $_POST === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    // A body was sent and PHP kept nothing of it: larger than its
+    // post_max_size. The page checks the size before sending.
+    iaw_refuse('This request is too large.', 413);
+}
 if (($pgn === null) === ($source === null)) {
     iaw_refuse('Give either a game (PGN) or a Lichess address, not both.');
 }

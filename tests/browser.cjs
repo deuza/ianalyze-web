@@ -26,6 +26,15 @@ const GAME = [
     '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 *', ''
 ].join('\n');
 
+/* As chess-mail.com writes its games: no empty line after the tags, long
+   notation, and the result twice. */
+const DOUBLED = [
+    '[Event "Match"]', '[Site "www.chess-mail.com"]', '[Date "2026.11.19"]',
+    '[Round "1"]', '[White "MyUsername"]', '[Black "Opponent"]',
+    '[Result "0-1"]', '[ECO ""]',
+    '1.e4 e5', '2.Ng1f3 Nb8c6', '3.Bf1c4 Bf8c5', '0-1', '', '0-1'
+].join('\r\n');
+
 const ANONYMOUS = '[White "?"]\n[Black "?"]\n[Result "*"]\n\n1. e4 e5 *\n';
 
 async function shot(page, name) {
@@ -137,10 +146,9 @@ const scenarios = {
         assert.equal(await download.failure(), null);
         const saved = require('node:fs').readFileSync(await download.path());
         assert.equal(saved.subarray(0, 2).toString('latin1'), 'PK');
-        assert.equal(await page.locator('#release').count(), 0);
 
-        // A reload asks nothing of the server, and the game is gone.
-        page.once('dialog', (dialog) => dialog.accept());
+        // Leaving the result asks nothing of the server, and the game is
+        // gone from the form.
         await page.click('#another');
         await page.locator('#form').waitFor({ state: 'visible' });
         assert.equal(await visible(page, '#result'), false);
@@ -215,13 +223,34 @@ const scenarios = {
         await page.fill('#pgn', ANONYMOUS);
         await page.locator('#pgn-message.success').waitFor();
         assert.equal(await page.textContent('#pgn-message'), '? - ?, *, 1 move');
-        for (const field of ['side', 'player-name', 'opponent-name', 'game-time-control']) {
+        // No name in the game, no side yet: the side is asked first, a
+        // name would have no tag to go to.
+        for (const field of ['side', 'game-time-control']) {
+            assert.equal(await visible(page, '#field-' + field), true, field);
+        }
+        for (const field of ['player-name', 'opponent-name']) {
+            assert.equal(await visible(page, '#field-' + field), false, field);
+        }
+        await page.check('input[name="side"][value="white"]');
+        for (const field of ['player-name', 'opponent-name']) {
             assert.equal(await visible(page, '#field-' + field), true, field);
         }
         // A username fills the tag of the player: the name is not asked.
         await page.fill('#usernames', 'Zoe');
         await page.locator('#field-player-name').waitFor({ state: 'hidden' });
         assert.equal(await visible(page, '#field-side'), true);
+        assert.equal(await visible(page, '#field-opponent-name'), true);
+        // Back to "Not saying": the names go away again.
+        await page.check('input[name="side"][value=""]');
+        assert.equal(await visible(page, '#field-opponent-name'), false);
+
+        // The side read in the tags, the opponent without a name: asked.
+        await page.fill('#usernames', 'MyUsername');
+        await page.fill('#pgn', GAME.replace('"Opponent"', '"?"'));
+        await page.locator('#field-side').waitFor({ state: 'hidden' });
+        assert.equal(await visible(page, '#field-opponent-name'), true);
+        assert.equal(await visible(page, '#field-player-name'), false);
+        await page.fill('#usernames', 'Zoe');
 
         await page.fill('#pgn', GAME.replace('[Result "*"]', '[Result "*"]\n[TimeControl "600+5"]'));
         await page.locator('#field-game-time-control').waitFor({ state: 'hidden' });
@@ -280,7 +309,8 @@ const scenarios = {
         await page.fill('#pgn', GAME);
         await page.click('#submit');
         await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
-        assert.match(await page.textContent('#wait-phase'), /move 1 of 9/);
+        // The page counts moves, the server plies: 9 plies are 5 moves.
+        assert.match(await page.textContent('#wait-phase'), /move 1 of 5\./);
         assert.match(await page.textContent('#wait-message'), /Stockfish: ply 1\/9 \(e4\)/);
         await shot(page, '3-wait');
 
@@ -300,6 +330,118 @@ const scenarios = {
         await page.reload();
         await page.locator('#wait').waitFor({ state: 'visible' });
         await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
+    },
+
+    /* A reload when the analysis has just ended, unknown to the page. */
+    async ended(page) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME);
+        // The requests for news are lost: the analysis ends on the
+        // server, and the page still waits.
+        await page.route('**/status.php*', (route) => route.abort());
+        await page.click('#submit');
+        await page.locator('#wait').waitFor({ state: 'visible' });
+        await page.locator('#wait-message.error:has-text("Connection lost")').waitFor();
+        await page.waitForTimeout(5000);
+        assert.equal(await visible(page, '#wait'), true);
+        await page.unroute('**/status.php*');
+        // The return is slower than a round of the worker: without the
+        // delay, on one machine, the page would have its result before
+        // the worker heard of the departure, whatever the departure says.
+        await page.route('**/status.php*', async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            await route.continue();
+        });
+
+        // The reload says "leaving", never "I hold the result": the
+        // result is there when the page comes back.
+        page.on('dialog', (dialog) => dialog.accept());
+        await page.reload();
+        await untilResult(page);
+        assert.match(await page.inputValue('#prompt'), /Prompt produced by ianalyze-web/);
+        await page.locator('#download:has-text("Save the archive again")').waitFor();
+        await page.waitForFunction(() => sessionStorage.getItem('ianalyze-web.job') === null);
+        // The time for the server to hear that the result is held.
+        await page.waitForTimeout(1500);
+    },
+
+    /* A tab closed while it takes its archive: the result is erased. */
+    async leaving(page, context) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME);
+        // The archive never arrives: the page shows a result that it
+        // does not hold yet.
+        await page.route('**/download.php*', () => {});
+        await page.click('#submit');
+        await untilResult(page);
+        const id = await page.evaluate(() => sessionStorage.getItem('ianalyze-web.job'));
+        assert.match(id, /^[0-9a-f]{32}$/);
+
+        // download.php is no heartbeat: the other page may ask it.
+        const watcher = await context.newPage();
+        await watcher.goto(site + '/index.php');
+        const probe = () => watcher.evaluate(async (job) => {
+            const answer = await fetch('download.php?id=' + job, { method: 'HEAD' });
+            return answer.status;
+        }, id);
+        assert.equal(await probe(), 200);
+        await page.close({ runBeforeUnload: true });
+        await watcher.waitForTimeout(6000);
+        assert.equal(await probe(), 404);
+    },
+
+    /* A server that does not answer: the page says so, and tries again. */
+    async silent(page) {
+        // The clock of the page is driven from here.
+        await page.clock.install();
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME);
+
+        // The deposit is never answered.
+        await page.route('**/submit.php', () => {});
+        await page.click('#submit');
+        assert.equal(await page.isDisabled('#submit'), true);
+        await page.clock.fastForward(61000);
+        await page.locator('#alert-text:has-text("could not be reached")').waitFor();
+        assert.equal(await page.isDisabled('#submit'), false);
+        await page.unroute('**/submit.php');
+
+        // The deposit goes through, the requests for news are never
+        // answered.
+        await page.route('**/status.php*', () => {});
+        await page.click('#submit');
+        await page.locator('#wait').waitFor({ state: 'visible' });
+        await page.clock.fastForward(31000);
+        await page.locator('#wait-message.error:has-text("Connection lost")').waitFor();
+        // The page asks again by itself once the server answers.
+        await page.unroute('**/status.php*');
+        await page.clock.fastForward(4000);
+        await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
+    },
+
+    /* A result written twice does not make the page call a game unreadable. */
+    async doubled(page) {
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', DOUBLED);
+        await page.locator('#pgn-message.success').waitFor();
+        assert.equal(
+            await page.textContent('#pgn-message'),
+            'MyUsername - Opponent, 0-1, 3 moves'
+        );
+        // The game names both players: their names are not asked, and
+        // the username settles the side.
+        assert.equal(await visible(page, '#field-opponent-name'), false);
+        await page.fill('#usernames', 'myusername');
+        await page.locator('#field-side').waitFor({ state: 'hidden' });
+        // What is sent is the text as it was given, and the server reads it.
+        const sent = page.waitForRequest('**/submit.php');
+        await page.click('#submit');
+        const body = new URLSearchParams((await sent).postData());
+        assert.equal(body.get('pgn').replace(/\r\n/g, '\n'), DOUBLED.replace(/\r\n/g, '\n'));
+        await untilResult(page);
+        assert.match(await page.inputValue('#prompt'), /Prompt produced by ianalyze-web/);
+        await page.waitForFunction(() => sessionStorage.getItem('ianalyze-web.job') === null);
+        await page.waitForTimeout(1500);
     },
 
     /* A PGN file is read by the browser, and lands in the area. */

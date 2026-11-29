@@ -21,6 +21,27 @@ ANSWERS = {
 
 
 class Routes(CollectionCase):
+    def test_summary_tells_why_the_explorer_rests(self) -> None:
+        # After an HTTP 429 the worker has the next collections leave
+        # Lichess alone: the data must not say "disabled".
+        result = collect(
+            self.config(enabled=True),
+            parse_answers(ANSWERS),
+            self.out,
+            pgn=GAME,
+            resting=True,
+        )
+        assert result.archive is not None
+        with zipfile.ZipFile(result.archive) as archive:
+            folder = result.archive.name[: -len(".zip")]
+            summary = archive.read(folder + "/summary.md").decode("utf-8")
+        self.assertIn(
+            "Explorer collection not done: left alone after an HTTP 429 "
+            "of Lichess.",
+            summary,
+        )
+        self.assertEqual(FakeExplorer.requests, [])
+
     def test_archive_and_prompt(self) -> None:
         result = collect(
             self.config(), parse_answers(ANSWERS), self.out, pgn=GAME
@@ -66,8 +87,21 @@ class Routes(CollectionCase):
         self.assertIs(parameters["token_present"], False)
         self.assertIs(parameters["no_explorer"], True)
         self.assertEqual(parameters["prompt_written"], result.prompt.name)
+        # Of each path of the server, the archive only carries the name:
+        # the player learns which engine ran, not where it is kept.
+        self.assertEqual(parameters["stockfish"], "fakefish")
+        self.assertEqual(parameters["token_file"], "token")
+        for name, text in files.items():
+            with self.subTest(name=name):
+                self.assertNotIn(str(self.tmp), text)
 
         summary = files[folder + "/summary.md"]
+        self.assertIn("Engine: `fakefish`, depth 4", summary)
+        self.assertIn(
+            "Explorer collection not done: disabled in the configuration "
+            "of the server.",
+            summary,
+        )
         self.assertIn("## Analysis instructions", summary)
         self.assertIn("the early queen sortie", summary)
         self.assertIn(

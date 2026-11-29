@@ -222,6 +222,7 @@ def collect(
     pgn: bytes | None = None,
     source: str | None = None,
     prompt_only: bool = False,
+    resting: bool = False,
 ) -> Result:
     """
     Collects the material for the analysis of one game.
@@ -230,7 +231,9 @@ def collect(
     the address or the identifier of a Lichess game. `output_dir` must
     exist: the working folder is created in it, then the archive and the
     prompt are written there. With `prompt_only`, no archive is written:
-    the short prompt carries the game and the evaluations.
+    the short prompt carries the game and the evaluations. With `resting`,
+    the explorer is not queried, and the summary says why: Lichess asked
+    this server to slow down.
 
     Raises Refusal or ServiceError. After a failure or an interruption,
     what was written stays in `output_dir`, without any file half
@@ -297,6 +300,7 @@ def collect(
                 source_shown,
                 game,
                 secret,
+                resting,
             )
         except SystemExit as stop:
             raise ServiceError(_message(stop)) from None
@@ -328,13 +332,16 @@ def _collect_game(
     source_shown: str,
     game: chess.pgn.Game,
     secret: list[str],
+    resting: bool,
 ) -> Result:
     """The collection of a game already read and checked: see collect()."""
     # -- Preliminary checks, to fail before anything has been written -------
     token = None
     catalog = None
     no_explorer_reason = None
-    if not config.enabled:
+    if resting:
+        no_explorer_reason = "left alone after an HTTP 429 of Lichess"
+    elif not config.enabled:
         no_explorer_reason = "disabled in the configuration of the server"
     else:
         # The token is only read here and is neither written nor logged.
@@ -422,7 +429,9 @@ def _collect_game(
         }
     explorer_summary = None
     rate_limited = False
-    if token is not None:
+    # The token and the catalog are read together, above: one is never
+    # there without the other.
+    if token is not None and catalog is not None:
         log("Explorer: database %s, %s" % (database["label"], database["url"]))
         client = Explorer(
             token, config.pause, config.timeout, database["url"], filters
@@ -520,17 +529,10 @@ def _collect_game(
     evaluated = len(stockfish_summary["results"])
     weak = player_weak_moves(stockfish_summary["results"], player_side)
     conditions = {
-        # Always true since version 4.0.0 of IAnalyze, kept for the
-        # templates that use it.
-        "STOCKFISH": True,
         "EXPLORER": explorer_summary is not None,
         "LICHESS_DATABASE": config.database == "lichess",
-        "MASTERS_DATABASE": config.database == "masters",
-        # The answers always come with the request.
-        "ANSWERS": True,
         "SIDE_KNOWN": player_side is not None,
         "USERNAME_KNOWN": bool(answers.usernames),
-        "RATING_DECLARED": bool(answers.rating),
         "RESULT_CONTRADICTED": bool(alert),
         "INSTRUCTIONS_GIVEN": bool(specified),
         "OPENING_KNOWN": bool(opening),

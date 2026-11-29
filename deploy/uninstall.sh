@@ -10,8 +10,8 @@
 #     --yes       does not ask for a confirmation
 #
 # To be run as root. The worker goes first, its user last: the service
-# and its unit, the configuration of the web server, the group that
-# www-data joined, the files, then the user.
+# and its unit, the configuration of the web server, the membership of
+# www-data in the group of the worker, the files, then the user.
 #
 # Without --purge, /etc/ianalyze-web is kept, handed over to root alone:
 # the token it holds is not lost by mistake, and is not left readable by
@@ -121,31 +121,38 @@ has_systemd() {
 
 # Step 7 of INSTALL.md: the worker.
 remove_worker() {
+    unit_changed=0
     if has_systemd; then
         if [ -e /etc/systemd/system/ianalyze-web.service ]; then
             run systemctl disable --now ianalyze-web.service
+            unit_changed=1
         elif systemctl is-active --quiet ianalyze-web.service; then
             # Still running from a unit whose file is already gone.
             run systemctl stop ianalyze-web.service
+            unit_changed=1
         fi
     fi
     if [ -e /etc/systemd/system/ianalyze-web.service ]; then
         run rm -f /etc/systemd/system/ianalyze-web.service
+        unit_changed=1
     fi
     # What "enable" left, when systemd was not there to take it away.
     if [ -L /etc/systemd/system/multi-user.target.wants/ianalyze-web.service ]; then
         run rm -f /etc/systemd/system/multi-user.target.wants/ianalyze-web.service
+        unit_changed=1
     fi
-    if has_systemd && [ "$TELL_ONLY" -eq 0 ]; then
-        systemctl daemon-reload
-        # A unit that failed stays listed after its file is gone.
-        systemctl reset-failed ianalyze-web.service 2>/dev/null || true
+    if has_systemd && [ "$unit_changed" -eq 1 ]; then
+        run systemctl daemon-reload
+        if [ "$TELL_ONLY" -eq 0 ]; then
+            # A unit that failed stays listed after its file is gone.
+            systemctl reset-failed ianalyze-web.service 2>/dev/null || true
+        fi
     fi
 }
 
 # Nothing is removed under a worker that still runs: it would go on
 # without its files, and its user could not be removed at the end. This
-# is the case of a worker started by something else than systemd.
+# is the case of a worker started by anything other than systemd.
 check_worker_stopped() {
     if [ "$TELL_ONLY" -eq 1 ]; then
         return 0
@@ -273,7 +280,7 @@ remove_settings() {
             # Kept, but for root alone: the user and the group that
             # could read it are about to go. Nothing to do when it is
             # already so, after a first run.
-            if [ -n "$(find /etc/ianalyze-web \( ! -user root -o ! -group root \
+            if [ -n "$(find /etc/ianalyze-web ! -type l \( ! -user root -o ! -group root \
                 -o -perm -g+r -o -perm -g+w -o -perm -g+x \
                 -o -perm -o+r -o -perm -o+w -o -perm -o+x \) -print)" ]; then
                 run chown -R root:root /etc/ianalyze-web
@@ -300,11 +307,14 @@ remove_user() {
         return 0
     fi
     # userdel removes the group of the same name when nobody else is in
-    # it; the group is removed here when userdel left it, or had nothing
-    # to remove.
+    # it, on a system set up the usual way; the group is removed here
+    # when userdel left it, or had nothing to remove. The plan can only
+    # tell for sure in two cases, and says "if" in the third.
     if [ "$TELL_ONLY" -eq 1 ]; then
         if [ "$had_user" -eq 0 ] || [ -n "$(other_members)" ]; then
             echo "    groupdel ianalyze-web"
+        else
+            echo "    groupdel ianalyze-web (if the group is left behind)"
         fi
         return 0
     fi

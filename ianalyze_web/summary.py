@@ -16,7 +16,7 @@ from .engine import (
     variation_line,
 )
 from .explorer import to_int
-from .text import clean_value, mask_home, ordinal, write_text
+from .text import clean_value, file_name, ordinal, write_text
 
 #: Maximum number of mistakes and blunders listed, per side, in the
 #: ranking.
@@ -331,7 +331,7 @@ def opening_sentence(explorer: dict | None, database_label: str) -> str:
     return " ".join(sentences)
 
 
-def player_instructions(context: str | None) -> str:
+def player_instructions(context: str) -> str:
     """
     For the short prompt, what the player really specified: those of
     their answers to the startup questions that they did not leave at
@@ -339,8 +339,6 @@ def player_instructions(context: str | None) -> str:
     repeated, nor is the time control when it comes from the TimeControl
     tag or stays unknown: the player then specified nothing.
     """
-    if context is None:
-        return ""
     return "\n".join(
         line
         for line in context.split("\n")
@@ -360,22 +358,21 @@ def write_summary(
     path: pathlib.Path,
     game: chess.pgn.Game,
     source: str,
-    instructions: str | None,
+    instructions: str,
     explorer: dict | None,
     no_explorer_reason: str | None,
     stockfish: dict,
     pv_length: int,
-    database_label: str = "masters",
-    filters: dict[str, str] | None = None,
-    appendices: list[str] | None = None,
-    pgn_complete: bool = False,
+    database_label: str,
+    filters: dict[str, str] | None,
+    appendices: list[str],
+    pgn_complete: bool,
 ) -> None:
     """
     Assembles the summary file in markdown, in the expected order.
 
-    `database_label` names the database queried in the titles and the text,
-    the masters database by default. `filters`, given only for the
-    Lichess database, is
+    `database_label` names the database queried in the titles and the
+    text. `filters`, given only for the Lichess database, is
     reproduced in section 2 so that the analyst knows which population of
     games the frequencies are about. `appendices` adds to section 5 the files
     produced in addition, context.md for example, and `pgn_complete`
@@ -394,23 +391,22 @@ def write_summary(
         "Collected on %s. Source: `%s`."
         % (
             datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            mask_home(clean_value(source)),
+            clean_value(source),
         )
     )
     a("This file contains no analysis, only collected data.")
     a("")
 
-    # -- 0. Analysis instructions, if given ---------------------------------
-    if instructions is not None:
-        a("## Analysis instructions")
-        a("")
-        a(
-            "The instructions below come with the data: they describe the "
-            "analysis expected from this folder."
-        )
-        a("")
-        a(instructions.strip())
-        a("")
+    # -- 0. Analysis instructions -------------------------------------------
+    a("## Analysis instructions")
+    a("")
+    a(
+        "The instructions below come with the data: they describe the "
+        "analysis expected from this folder."
+    )
+    a("")
+    a(instructions.strip())
+    a("")
 
     # -- 1. Headers and moves of the game -----------------------------------
     a("## 1. Headers and moves of the game")
@@ -447,10 +443,7 @@ def write_summary(
     a("## 2. Explorer of the %s database, exit from theory" % database_label)
     a("")
     if explorer is None:
-        a(
-            "Explorer collection not done: %s."
-            % (no_explorer_reason or "disabled")
-        )
+        a("Explorer collection not done: %s." % no_explorer_reason)
         a("")
     else:
         if filters:
@@ -464,9 +457,9 @@ def write_summary(
                 "`0` covers 0 to 999, `2500` everything above). Games "
                 "played since: `%s`."
                 % (
-                    filters.get("speeds", "all"),
-                    filters.get("ratings", "all"),
-                    filters.get("since", "the start"),
+                    filters["speeds"],
+                    filters["ratings"],
+                    filters["since"],
                 )
             )
             a("")
@@ -487,17 +480,11 @@ def write_summary(
             a(
                 "Thresholds applied: stop below **%d games** for the "
                 "position, and stop below **%.1f %%** of frequency for the "
-                "move played%s."
-                % (
-                    explorer["min_games"],
-                    explorer["min_frequency"],
-                    ", unless this move stays within a line of the catalog of "
-                    "named openings"
-                    if explorer.get("catalog")
-                    else "",
-                )
+                "move played, unless this move stays within a line of the "
+                "catalog of named openings."
+                % (explorer["min_games"], explorer["min_frequency"])
             )
-            if explorer.get("min_plies", 0) > 0:
+            if explorer["min_plies"] > 0:
                 a("")
                 a(
                     "Starting window (`--min-moves`): no stop on frequency "
@@ -506,22 +493,21 @@ def write_summary(
                     "after the first exit from theory."
                     % ((explorer["min_plies"] + 1) // 2, explorer["min_plies"])
                 )
-        cat = explorer.get("catalog")
-        if cat:
-            a("")
-            a(
-                "Catalog of the Lichess openings, downloaded on %s: %s "
-                "named positions, %s known positions counting the "
-                "intermediate positions of the lines. The Opening column "
-                "names the position reached by the move played; "
-                "`(intermediate)` marks a position along a named line, `-` "
-                "a position outside the catalog."
-                % (
-                    cat.get("date", "?"),
-                    cat.get("named", "?"),
-                    cat.get("known", "?"),
-                )
+        cat = explorer["catalog"]
+        a("")
+        a(
+            "Catalog of the Lichess openings, downloaded on %s: %s "
+            "named positions, %s known positions counting the "
+            "intermediate positions of the lines. The Opening column "
+            "names the position reached by the move played; "
+            "`(intermediate)` marks a position along a named line, `-` "
+            "a position outside the catalog."
+            % (
+                cat.get("date", "?"),
+                cat.get("named", "?"),
+                cat.get("known", "?"),
             )
+        )
         a("")
         a(
             "| # | Move | Side | Pos. games | Played | Rank | Freq. | "
@@ -561,9 +547,7 @@ def write_summary(
         ps = explorer["first_exit"]
         a("### First exit from theory")
         a("")
-        outside_catalog = (
-            " outside the catalog" if explorer.get("catalog") else ""
-        )
+        outside_catalog = " outside the catalog"
         if ps is None:
             a(
                 "No move queried goes below the threshold of %.1f %%%s."
@@ -627,7 +611,7 @@ def write_summary(
         "first choices, comes out slightly above the first one, and the "
         "two are worth the same."
         % (
-            mask_home(stockfish["binary"]),
+            file_name(stockfish["binary"]),
             stockfish["depth"],
             stockfish["multipv"],
             len(stockfish["results"]),
@@ -873,7 +857,7 @@ def write_summary(
         )
     else:
         a("- `game.pgn`: the source PGN, with its original comments.")
-    for appendix in appendices or []:
+    for appendix in appendices:
         a(appendix)
     if explorer is not None:
         # Without the explorer, the archive does not have this folder:
