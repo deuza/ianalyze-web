@@ -52,7 +52,7 @@ La page est faite pour un navigateur de bureau. Rien n'est à installer de votre
 Deux façons de la donner :
 
 - **Paste a PGN** : une seule partie, aux échecs classiques, depuis la position initiale, en notation anglaise (K, Q, R, B, N). La page la lit aussitôt et la résume en une ligne : `MyUsername - Opponent, *, 5 moves`.
-- **Lichess game** : son adresse, `https://lichess.org/AbCdEfGh`, ou son identifiant de 8 caractères.
+- **Lichess game** : son adresse, `https://lichess.org/AbCdEfGh` ou `https://lichess.org/game/AbCdEfGh`, ou son identifiant de 8 caractères. Une adresse qui finit par `/white` ou `/black` dit aussi quel camp vous aviez.
 
 Le résumé sous le PGN est un confort, pas un verdict : le serveur relit la partie, avec des règles plus strictes, et a le dernier mot dans les deux sens. Une partie que la page n'arrive pas à lire peut quand même être envoyée.
 
@@ -94,8 +94,10 @@ Le serveur fait une analyse à la fois. Si une autre est en cours, la page vous 
 
 Deux routes, choisies dans le formulaire :
 
-- **An archive and its prompt** : le fichier zip est remis à votre navigateur comme un téléchargement, et le prompt s'affiche avec un bouton pour le copier. Vous collez le prompt dans une conversation et joignez l'archive.
-- **A short prompt alone** : il porte la partie et les évaluations, et se colle tel quel, sans pièce jointe.
+- **An archive and its prompt**, pour Claude : le fichier zip est remis à votre navigateur comme un téléchargement, et le prompt s'affiche avec un bouton pour le copier. Vous collez le prompt dans une conversation et joignez l'archive.
+- **A short prompt alone**, pour tout autre LLM : il porte la partie et les évaluations, et se colle tel quel, sans pièce jointe.
+
+Dans les deux cas, l'analyste rend votre partie annotée coup par coup, en PGN : une partie faite pour apprendre, à ouvrir dans [Scid vs. PC](https://scidvspc.sourceforge.net/) ou dans tout autre programme d'échecs.
 
 À partir de ce moment le résultat n'existe plus que dans la page : copiez le prompt, et vérifiez que l'archive est enregistrée, avant de la fermer ou de la recharger.
 

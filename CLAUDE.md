@@ -52,8 +52,9 @@ pyproject.toml (réglages des outils, pas de construction), LICENSE (CC0).
    chess.js, progression : fait.
 5. Conf Apache dérivée de staunton.conf, unité systemd, durcissement :
    fait, en service sur chess.deuza.net depuis le 28 novembre 2026.
-6. Essais sur chess.deuza.net, puis la documentation : README et
-   docs/TECHNICAL.md écrits ; essais longs encore à faire.
+6. Essais sur chess.deuza.net, puis la documentation : faits, sauf
+   l'abandon réel (onglet fermé) sous systemd. Reste la publication de
+   la 0.1.0.
 
 ## Front PHP (`www/`)
 
@@ -249,6 +250,40 @@ Tout répond en JSON sans cache, sauf le zip.
 - mdl n'est pas installé dans le bac à sable : les documents ne sont pas
   passés dedans.
 
+## Essais du 29 novembre 2026 sur chess.deuza.net (par l'utilisateur)
+
+- Partie de 53 demi-coups, route zip, réglages par défaut : 2 min 02 s,
+  dont 15 requêtes à l'explorateur. Zip relu ici : sain, sans jeton.
+  L'utilisateur juge la durée "vraiment correcte" : les défauts restent.
+- Route "prompt seul" : prompt conforme, alerte "Result and final
+  evaluation contradict each other" bien présente (partie perdue au
+  temps dans une position gagnante).
+- Deux analyses concurrentes : la seconde reçoit "Another analysis is
+  under way". Un rechargement reprend l'analyse.
+- Partie Lichess par son identifiant : marche. Par l'adresse
+  `https://lichess.org/game/<id>` : refusée, défaut corrigé au lot 6c.
+  C'est la forme que Lichess écrit aujourd'hui dans la balise Site ; la
+  5.0.1 d'IAnalyze ne la connaît pas non plus.
+- PGN à points isolés (`1.e4 . c6`) : refusé par le contrôle lexical,
+  alors que python-chess le lit. Accepté au lot 6c, écart voulu avec
+  IAnalyze 5.0.1, à reporter là-bas si l'utilisateur le souhaite.
+- Dans le zip de l'essai 1, le PGN soumis n'avait ni Site, ni Date, ni
+  White, ni Black : le camp est donc resté "unknown" alors que le pseudo
+  était donné. Comportement correct pour cette entrée ; la cause de
+  l'absence des balises n'est pas établie.
+- L'abandon par onglet fermé n'a pas pu être provoqué : aucune partie ne
+  dure trois minutes sur cette VM. Pour l'essayer : monter `depth`
+  provisoirement.
+- "Analyze another game" revenait au formulaire de la partie
+  précédente : il le vide maintenant, sauf les quatre réponses gardées
+  par le navigateur. Après un refus, en revanche, le formulaire reste
+  rempli, pour corriger sans tout ressaisir.
+- Demandes de l'utilisateur, faites au lot 6c : libellés des routes
+  plus clairs ("for Claude (see below)", "for any other AI"), mention de
+  Scid vs. PC avec son lien, "Forget" qui vide tout le formulaire.
+- `scidvspc.sourceforge.net` et `claude.ai` répondent 403 aux outils du
+  bac à sable : liens donnés par l'utilisateur, non relus ici.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
@@ -293,9 +328,13 @@ Tout répond en JSON sans cache, sauf le zip.
 ## Décisions arrêtées
 
 - Tout en anglais dans le dépôt : identifiants, commentaires, messages,
-  et, depuis le lot 6b, les messages de commit (demande de
-  l'utilisateur du 28 novembre 2026 ; les commits antérieurs restent en
-  français). Nos échanges et ce fichier restent en français.
+  et les messages de commit (demande de l'utilisateur du 28 novembre
+  2026). L'historique d'avant le lot 6b, écrit en français, a été
+  réécrit en anglais le 29 novembre 2026 par l'utilisateur, avec un
+  script fourni (`git commit-tree` commit par commit, mêmes arbres,
+  auteurs, dates et signatures refaites), puis poussé de force : les
+  identifiants des commits ont tous changé, le dernier est `ea0a1a5`.
+  Nos échanges et ce fichier restent en français.
 - Source : PGN collé ou adresse/identifiant Lichess.
 - verify-analysis.py : hors périmètre de la 0.1.0.
 - Accès à une analyse : identifiant aléatoire rendu au dépôt. L'IP ne

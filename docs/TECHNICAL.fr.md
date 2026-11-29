@@ -195,6 +195,8 @@ Ce que contiennent les fichiers de l'archive, comment la partie est contrôlée,
 - Les réglages viennent du serveur, jamais du joueur.
 - Une partie collée s'appelle `game` dans le nom de l'archive, et sa source se lit `pasted PGN`.
 - L'explorateur n'est pas interrogé une seconde fois après un HTTP 429.
+- L'adresse `https://lichess.org/game/<identifiant>`, celle que Lichess écrit dans la balise Site de ses parties, est acceptée. Une adresse qui finit par `/white` ou `/black` donne le camp du joueur quand ni les balises ni les réponses ne le font.
+- Des points seuls entre les coups, `1.e4 . c6`, sont acceptés, comme python-chess les lit.
 - Un prompt qui ne peut pas être écrit fait échouer toute la collecte.
 - Le prompt dit "Prompt produced by ianalyze-web". `summary.md` garde les noms d'options d'IAnalyze, `--min-moves` par exemple : le prompt décrit ce fichier, et les deux ne doivent pas diverger.
 - Deux pannes sont distinguées : `Refusal`, dont le message est destiné au joueur, et `ServiceError`, destiné à l'administrateur.

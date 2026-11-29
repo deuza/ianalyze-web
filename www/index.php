@@ -158,7 +158,7 @@ header('X-Content-Type-Options: nosniff');
             <p class="hint">
                 These four answers are kept in this browser for your next
                 game, never on the server.
-                <button type="button" id="forget" class="link">Forget them</button>
+                <button type="button" id="forget" class="link">Forget them and clear the form</button>
             </p>
         </section>
 
@@ -166,20 +166,27 @@ header('X-Content-Type-Options: nosniff');
             <h2>What you get</h2>
             <div class="choice choice-column">
                 <label><input type="radio" name="route" value="zip" checked>
-                    An archive and its prompt, for an AI that opens zip files</label>
+                    An archive and its prompt, for Claude (see below)</label>
                 <label><input type="radio" name="route" value="prompt">
-                    A short prompt alone, to be pasted as it is</label>
+                    A short prompt alone, for any other AI</label>
             </div>
             <p class="hint">
-                In the trials of IAnalyze, only
+                <strong>Which one?</strong> In the trials of IAnalyze, only
                 <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Claude</a>
                 (Anthropic) made
                 full use of the archive: each time, it returned an
-                annotated game that passed every check. The short prompt
-                is the fallback for the other AIs, which do rather well
-                with it. Their stories are sometimes fanciful, but the
-                figures come from Stockfish, not from them: trust the
-                figures.
+                annotated game that passed every check. Take the archive
+                if you use Claude. The short prompt is the fallback for
+                the other AIs, which do rather well with it: it is pasted
+                as it is, without an attachment. Their stories are
+                sometimes fanciful, but the figures come from Stockfish,
+                not from them: trust the figures.
+            </p>
+            <p class="hint">
+                Either way, the AI returns your game annotated move by
+                move, in PGN: a game made to teach, to be opened in
+                <a href="https://scidvspc.sourceforge.net/" target="_blank" rel="noopener noreferrer">Scid vs. PC</a>
+                or in any other chess program.
             </p>
         </section>
 

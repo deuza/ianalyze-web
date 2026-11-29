@@ -27,6 +27,9 @@ RE_PGN_TOKEN = re.compile(
     r"|[KQRBN]?[a-h]?[1-8]?[-x]?[a-h][1-8](?:=?[QRBNKqrbnk])?)"
     r"[+#]?[!?]{0,2}(?![\w=])"
     r"|\d+\.*"
+    # Dots alone: some programs write "1.e4 . c6", or "1. e4 ... c6".
+    # python-chess skips them, and so do we: they carry no move.
+    r"|\.+"
     r"|\$\d+"
     r"|[!?]{1,2}"
 )

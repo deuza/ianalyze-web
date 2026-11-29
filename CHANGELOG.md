@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A Lichess address of the form `https://lichess.org/game/<identifier>`,
+  the one that Lichess writes in the Site tag of its games, was refused.
+- A game written with dots alone between the moves, `1.e4 . c6`, was
+  refused.
+- "Forget them" only emptied the four answers kept in the browser: it
+  now clears the whole form.
+- "Analyze another game" came back to the form of the previous game: it
+  now starts from an empty one, but for the answers kept in the browser.
+
 ### Added
 
 - The `ianalyze_web` package: the collection of
@@ -93,6 +104,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An icon for the page, the detective emoji, as `www/favicon.svg`. The
   content security policy of both server configurations gains
   `img-src 'self'` for it.
+- A Lichess address that ends with `/white` or `/black` gives the side
+  of the player, when neither the tags of the game nor the answers do.
+- The page says which route suits which AI, and that the annotated game
+  is made to be opened in Scid vs. PC.
 - The page and the entry points read by GET also answer HEAD, which
   probes and `curl -I` send.
 - A refused or failed request is forgotten by the server as soon as the

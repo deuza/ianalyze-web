@@ -477,6 +477,18 @@ class Page(FrontCase):
             ],
         )
 
+    def test_links_out_of_the_site_leak_nothing(self) -> None:
+        page = self.call("/index.php")[2].decode("utf-8")
+        links = re.findall(r'<a ([^>]*href="https?://[^>]*)>', page)
+        self.assertGreaterEqual(len(links), 5)
+        in_the_form = [link for link in links if "target=" in link]
+        self.assertEqual(
+            sorted(re.findall(r'href="([^"]+)"', " ".join(in_the_form))),
+            ["https://claude.ai/", "https://scidvspc.sourceforge.net/"],
+        )
+        for link in in_the_form:
+            self.assertIn('rel="noopener noreferrer"', link)
+
     def test_page_only(self) -> None:
         self.assertEqual(self.call("/index.php", {"x": "y"})[0], 405)
         self.assertEqual(self.call("/index.php/x")[0], 404)

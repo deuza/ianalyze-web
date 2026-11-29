@@ -8,6 +8,7 @@ import zipfile
 from ianalyze_web import USER_AGENT, VERSION
 from ianalyze_web.answers import parse_answers
 from ianalyze_web.collect import Refusal, ServiceError, collect
+from ianalyze_web.source import extract_id, side_in_address
 
 from .helpers import FAKE_TOKEN, GAME, CollectionCase, FakeExplorer
 
@@ -206,6 +207,82 @@ class Refusals(CollectionCase):
         download.assert_called_once_with("AbCdEfGh", 30)
         assert result.archive is not None
         self.assertTrue(result.archive.name.startswith("analysis-AbCdEfGh-"))
+
+
+class LichessAddress(CollectionCase):
+    def test_forms_of_the_address(self) -> None:
+        for source, identifier in (
+            ("AbCdEfGh", "AbCdEfGh"),
+            ("AbCdEfGhIjKl", "AbCdEfGh"),
+            ("https://lichess.org/AbCdEfGh", "AbCdEfGh"),
+            ("https://lichess.org/AbCdEfGh/black", "AbCdEfGh"),
+            ("https://lichess.org/AbCdEfGhIjKl", "AbCdEfGh"),
+            ("https://lichess.org/game/AbCdEfGh", "AbCdEfGh"),
+            ("https://lichess.org/game/AbCdEfGh/white", "AbCdEfGh"),
+            ("https://lichess.org/game/AbCdEfGhIjKl", "AbCdEfGh"),
+            ("https://lichess.org/game/export/AbCdEfGh", "AbCdEfGh"),
+            ("https://lichess.org/embed/game/AbCdEfGh", "AbCdEfGh"),
+            (" https://www.lichess.org/game/AbCdEfGh ", "AbCdEfGh"),
+            ("https://lichess.org/game/training", None),
+            ("https://lichess.org/game", None),
+            ("https://lichess.org/game/short", None),
+            ("https://lichess.org/study/AbCdEfGh", None),
+            ("https://lichess.org.evil.example/game/AbCdEfGh", None),
+            ("https://example.org/game/AbCdEfGh", None),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(extract_id(source), identifier)
+
+    def test_side_in_the_address(self) -> None:
+        for source, side in (
+            ("https://lichess.org/AbCdEfGh/black", "Black"),
+            ("https://lichess.org/game/AbCdEfGh/white", "White"),
+            ("https://lichess.org/game/AbCdEfGh/BLACK", "Black"),
+            ("https://lichess.org/game/AbCdEfGh", None),
+            ("https://lichess.org/AbCdEfGh", None),
+            ("AbCdEfGh", None),
+            ("https://example.org/AbCdEfGh/black", None),
+            ("https://lichess.org/study/AbCdEfGh/black", None),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(side_in_address(source), side)
+
+    def collected_side(self, source: str, **answers: str) -> dict:
+        with unittest.mock.patch(
+            "ianalyze_web.collect.download_pgn", return_value=GAME.decode()
+        ):
+            result = collect(
+                self.config(), parse_answers(answers), self.out, source=source
+            )
+        assert result.archive is not None
+        with zipfile.ZipFile(result.archive) as archive:
+            folder = result.archive.name[: -len(".zip")]
+            return json.loads(archive.read(folder + "/collection.json"))[
+                "side"
+            ]
+
+    def test_address_gives_the_side_when_nothing_else_does(self) -> None:
+        side = self.collected_side("https://lichess.org/game/AbCdEfGh/black")
+        self.assertEqual((side["side"], side["origin"]), ("Black", "declared"))
+
+    def test_answer_wins_over_the_address(self) -> None:
+        side = self.collected_side(
+            "https://lichess.org/game/AbCdEfGh/black", side="white"
+        )
+        self.assertEqual(side["side"], "White")
+
+    def test_tags_win_over_the_address(self) -> None:
+        side = self.collected_side(
+            "https://lichess.org/game/AbCdEfGh/black", usernames="MyUsername"
+        )
+        self.assertEqual(
+            (side["side"], side["origin"]),
+            ("White", "deduced from the headers"),
+        )
+
+    def test_no_side_without_any_of_them(self) -> None:
+        side = self.collected_side("https://lichess.org/game/AbCdEfGh")
+        self.assertIsNone(side["side"])
 
 
 class ServiceErrors(CollectionCase):

@@ -42,6 +42,22 @@ class LoadGame(unittest.TestCase):
             load_game("1. e4 e5 2. Ke3 *\n")
         self.assertIn("Ke3", str(stop.exception.code))
 
+    def test_dots_alone_between_the_moves(self) -> None:
+        # What some programs write between the move of White and that of
+        # Black: python-chess skips these dots, and so does the check.
+        for text in (
+            "1.e4 . c6   2.d4 . d5   3.Nb1c3 . e6   4.Ng1f3 . Nb8d7 1-0",
+            "1. e4 ... c6 2. d4 ... d5 *",
+        ):
+            with self.subTest(text=text):
+                game = load_game(text)
+                moves = [move.uci() for move in game.mainline_moves()]
+                self.assertEqual(moves[:4], ["e2e4", "c7c6", "d2d4", "d7d5"])
+        # A dot does not make a word a move.
+        with self.assertRaises(SystemExit) as stop:
+            load_game("1. e4 . hello *")
+        self.assertIn("hello", str(stop.exception.code))
+
     def test_empty(self) -> None:
         for text in ("", "\n\n", "hello"):
             with self.subTest(text=text), self.assertRaises(SystemExit):

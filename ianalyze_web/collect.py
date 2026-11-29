@@ -55,7 +55,7 @@ from .explorer import (
 )
 from .pgn import load_game
 from .progress import log
-from .source import download_pgn, extract_id
+from .source import download_pgn, extract_id, side_in_address
 from .summary import (
     block_fence,
     compact_table,
@@ -272,6 +272,14 @@ def collect(
                 )
         except SystemExit as stop:
             raise Refusal(_message(stop)) from None
+
+        # An address that ends with /white or /black says which side the
+        # player had, when the answers do not. The tags of the game still
+        # come first: see complete_headers.
+        if answers.side is None and source is not None:
+            answers = dataclasses.replace(
+                answers, side=side_in_address(source)
+            )
 
         # -- Everything else is the business of the server ----------------
         try:

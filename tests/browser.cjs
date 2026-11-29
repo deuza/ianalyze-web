@@ -132,7 +132,14 @@ const scenarios = {
         await page.click('#another');
         await page.locator('#form').waitFor({ state: 'visible' });
         assert.equal(await visible(page, '#result'), false);
-        assert.equal(await page.inputValue('#pgn'), GAME);
+        // Another game starts from an empty form, but for the answers
+        // that the browser keeps from one game to the next.
+        assert.equal(await page.inputValue('#pgn'), '');
+        assert.equal(await page.inputValue('#goal'), '');
+        assert.equal(await page.textContent('#pgn-message'), '');
+        assert.equal(await page.inputValue('#usernames'), 'myusername');
+        assert.equal(await page.inputValue('#rating'), '1500');
+        assert.equal(await page.inputValue('#usual_time_control'), '15+10');
     },
 
     /* Prompt route: nothing to download. */
@@ -237,8 +244,20 @@ const scenarios = {
         assert.equal(await page.inputValue('#rating'), '1450');
         assert.equal(await page.inputValue('#annotator'), 'Model (Maker)');
         assert.equal(await page.inputValue('#goal'), '');
+        // "Forget" empties the whole form, not only what was kept.
+        await page.fill('#pgn', GAME);
+        await page.fill('#goal', 'to be cleared');
+        await page.check('input[name="route"][value="prompt"]');
+        await page.check('input[name="origin"][value="lichess"]');
+        await page.fill('#source', 'https://lichess.org/AbCdEfGh');
         await page.click('#forget');
-        assert.equal(await page.inputValue('#usernames'), '');
+        for (const field of ['usernames', 'rating', 'annotator', 'goal', 'pgn', 'source']) {
+            assert.equal(await page.inputValue('#' + field), '', field);
+        }
+        assert.equal(await page.isChecked('input[name="route"][value="zip"]'), true);
+        assert.equal(await page.isChecked('input[name="origin"][value="pgn"]'), true);
+        assert.equal(await visible(page, '#pgn'), true);
+        assert.equal(await page.textContent('#pgn-message'), '');
         await page.goto(site + '/index.php');
         assert.equal(await page.inputValue('#usernames'), '');
     },

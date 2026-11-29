@@ -65,7 +65,18 @@ LICHESS_SECTIONS = (
 
 #: Path prefixes accepted before the identifier, besides the direct form
 #: /<identifier>: the embedded game and the PGN export.
-GAME_PREFIXES = (("embed", "game"), ("embed",), ("game", "export"))
+GAME_PREFIXES = (
+    ("embed", "game"),
+    ("embed",),
+    ("game", "export"),
+    # The form that Lichess writes in the Site tag of its games:
+    # https://lichess.org/game/<identifier>. It comes after
+    # ("game", "export"), which it would otherwise hide.
+    ("game",),
+)
+
+#: Last part of the address of a game seen from one side.
+SIDES_IN_ADDRESS = {"white": "White", "black": "Black"}
 
 
 def extract_id(source: str) -> str | None:
@@ -78,7 +89,8 @@ def extract_id(source: str) -> str | None:
     alone or in the URL, must be exactly 8 or 12 alphanumeric characters.
 
     A URL must point to lichess.org and carry the identifier at the start
-    of the path, or after /embed/game/, /embed/ or /game/export/. Any other
+    of the path, or after /embed/game/, /embed/, /game/export/ or /game/.
+    Any other
     host, any other page of the site (study, analysis, puzzles) and the
     sections of LICHESS_SECTIONS give None: nothing is then requested
     from Lichess.
@@ -115,6 +127,25 @@ def extract_id(source: str) -> str | None:
     ):
         return source[:8]
     return None
+
+
+def side_in_address(source: str) -> str | None:
+    """
+    Side that the address of a game names, "White" or "Black", or None.
+
+    Lichess ends the address of a game with /white or /black when it is
+    seen from one side: https://lichess.org/<identifier>/black. A player
+    who copies the address of their own game thus says which side they
+    had. Only an address that extract_id accepts is read.
+    """
+    if extract_id(source) is None:
+        return None
+    try:
+        path = urllib.parse.urlparse(source.strip()).path
+    except ValueError:
+        return None
+    chunks = [m for m in path.split("/") if m]
+    return SIDES_IN_ADDRESS.get(chunks[-1].lower()) if chunks else None
 
 
 def download_pgn(identifier: str, timeout: int) -> str:

@@ -50,7 +50,7 @@ The page is made for a desktop browser. Nothing is to be installed on your side,
 Two ways to give it:
 
 - **Paste a PGN**: a single game, in standard chess, from the initial position, in English notation (K, Q, R, B, N). The page reads it at once and sums it up in a line: `MyUsername - Opponent, *, 5 moves`.
-- **Lichess game**: its address, `https://lichess.org/AbCdEfGh`, or its identifier of 8 characters.
+- **Lichess game**: its address, `https://lichess.org/AbCdEfGh` or `https://lichess.org/game/AbCdEfGh`, or its identifier of 8 characters. An address that ends with `/white` or `/black` also tells which side you had.
 
 The summary under the PGN is a comfort, not a verdict: the server reads the game again, with stricter rules, and has the last word in both directions. A game that the page does not manage to read can still be sent.
 
@@ -92,8 +92,10 @@ The server runs one analysis at a time. If another one is under way, the page te
 
 Two routes, chosen in the form:
 
-- **An archive and its prompt**: the zip file is handed to your browser as a download, and the prompt is shown with a button to copy it. You paste the prompt into a conversation and attach the archive.
-- **A short prompt alone**: it carries the game and the evaluations, and is pasted as it is, without an attachment.
+- **An archive and its prompt**, for Claude: the zip file is handed to your browser as a download, and the prompt is shown with a button to copy it. You paste the prompt into a conversation and attach the archive.
+- **A short prompt alone**, for any other LLM: it carries the game and the evaluations, and is pasted as it is, without an attachment.
+
+Either way, the analyst returns your game annotated move by move, in PGN: a game made to teach, to be opened in [Scid vs. PC](https://scidvspc.sourceforge.net/) or in any other chess program.
 
 From that moment the result only exists in the page: copy the prompt, and check that the archive is saved, before you close or reload it.
 

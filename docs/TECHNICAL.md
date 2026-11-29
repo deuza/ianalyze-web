@@ -195,6 +195,8 @@ What the files of the archive hold, how the game is checked, how the explorer is
 - The settings come from the server, never from the player.
 - A pasted game is named `game` in the name of the archive, and its source reads `pasted PGN`.
 - The explorer is not queried a second time after an HTTP 429.
+- The address `https://lichess.org/game/<identifier>`, the one that Lichess writes in the Site tag of its games, is accepted. An address that ends with `/white` or `/black` gives the side of the player when neither the tags nor the answers do.
+- Dots alone between the moves, `1.e4 . c6`, are accepted, as python-chess reads them.
 - A prompt that cannot be written fails the whole collection.
 - The prompt reads "Prompt produced by ianalyze-web". `summary.md` keeps the option names of IAnalyze, `--min-moves` for example: the prompt describes that file, and the two must not diverge.
 - Two failures are told apart: `Refusal`, whose message is meant for the player, and `ServiceError`, meant for the administrator.

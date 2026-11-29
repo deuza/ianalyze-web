@@ -136,12 +136,14 @@
         });
     }
 
+    /** Forgets the answers kept in the browser, and empties the form. */
     function forgetSettings() {
         store(window.localStorage, SETTINGS_KEY, null);
-        SETTINGS_FIELDS.forEach(function (name) {
-            byId(name).value = '';
-        });
-        describeGame();
+        // Every field goes back to what the page showed at first: the
+        // game, the answers, the origin and the route.
+        form.reset();
+        closeAlert();
+        switchOrigin();
     }
 
     // -----------------------------------------------------------------
@@ -497,6 +499,12 @@
             window.URL.revokeObjectURL(archiveUrl);
             archiveUrl = null;
         }
+        // Another game starts from an empty form: the game and what was
+        // said about it go away, the answers kept in the browser come
+        // back.
+        form.reset();
+        loadSettings();
+        switchOrigin();
         backToForm('');
     }
 
