@@ -23,6 +23,9 @@
 
     /** Seconds between two questions to status.php. */
     var POLL_SECONDS = 3;
+    // Longest wait for the archive, before the link falls back on the
+    // server.
+    var ARCHIVE_SECONDS = 120;
 
     /** Where the browser keeps the answers that do not depend on a game. */
     var SETTINGS_KEY = 'ianalyze-web.settings';
@@ -48,6 +51,9 @@
 
     /** Identifier of the analysis under way, null when there is none. */
     var job = null;
+    // True from a reload that takes an analysis back until the server
+    // has answered once.
+    var comeback = false;
     var pollTimer = null;
     var pgnTimer = null;
 
@@ -485,10 +491,18 @@
      */
     function fetchArchive(id) {
         var link = byId('download');
+        // An answer that never ends must not hold the result for ever:
+        // past this delay the fetch fails, and the link falls back on
+        // the server.
+        var limit = new window.AbortController();
+        var timer = window.setTimeout(function () {
+            limit.abort();
+        }, ARCHIVE_SECONDS * 1000);
 
         return window.fetch('download.php?id=' + encodeURIComponent(id), {
             credentials: 'same-origin',
-            cache: 'no-store'
+            cache: 'no-store',
+            signal: limit.signal
         }).then(function (response) {
             var named = /filename="([A-Za-z0-9.-]+)"/.exec(
                 response.headers.get('Content-Disposition') || ''
@@ -498,6 +512,8 @@
             }
             link.download = named ? named[1] : 'analysis.zip';
             return response.blob();
+        }).finally(function () {
+            window.clearTimeout(timer);
         }).then(function (blob) {
             archiveUrl = window.URL.createObjectURL(blob);
             link.href = archiveUrl;
@@ -529,12 +545,16 @@
                 + 'the game and the evaluations, no attachment is needed.';
         setMessage('result-message', '', '');
         resultPending = true;
+        // Not before the archive is in the page: leaving the result
+        // while it is fetched would hand over a download on the form.
+        byId('another').disabled = withArchive;
         show('result');
 
         // The page now holds the prompt. Once it holds the archive too,
         // the server erases both, and the analysis is forgotten here: a
         // reload must not ask for a result that is gone.
         (withArchive ? fetchArchive(id) : Promise.resolve()).then(function () {
+            byId('another').disabled = false;
             release(id);
             if (job === id) {
                 job = null;
@@ -543,6 +563,7 @@
         }).catch(function () {
             // The archive stays on the server for a while: the link
             // falls back on it, and the server will erase it by itself.
+            byId('another').disabled = false;
             link.href = 'download.php?id=' + encodeURIComponent(id);
             link.textContent = 'Download the archive';
             link.classList.remove('btn-waiting');
@@ -600,7 +621,10 @@
         if (asked === null) {
             return;
         }
-        window.fetch('status.php?id=' + encodeURIComponent(asked), {
+        // A page that takes an analysis back after a reload says so
+        // until the server has heard it: the departure that the reload
+        // announced is cancelled.
+        window.fetch('status.php?id=' + encodeURIComponent(asked) + (comeback ? '&back=1' : ''), {
             credentials: 'same-origin',
             cache: 'no-store'
         }).then(function (response) {
@@ -608,6 +632,7 @@
                 return { code: response.status, state: state };
             });
         }).then(function (got) {
+            comeback = false;
             if (job === asked) {
                 handleState(got.code, got.state);
             }
@@ -702,6 +727,7 @@
     (function () {
         var kept = recall('sessionStorage', JOB_KEY);
         if (kept && /^[0-9a-f]{32}$/.test(kept)) {
+            comeback = true;
             startWaiting(kept);
         }
     }());

@@ -93,8 +93,20 @@ const scenarios = {
         await page.click('#submit');
         await page.locator('#wait').waitFor({ state: 'visible' });
         assert.equal(await visible(page, '#form'), false);
+        // The archive is held back a moment: until the page has it, the
+        // result cannot be left.
+        let letGo;
+        const held = new Promise((resolve) => { letGo = resolve; });
+        await page.route('**/download.php*', async (route) => {
+            await held;
+            await route.continue();
+        });
         await untilResult(page);
+        assert.equal(await page.isDisabled('#another'), true);
+        letGo();
         const first = await handed;
+        await page.unroute('**/download.php*');
+        await page.locator('#another:enabled').waitFor();
         assert.match(first.suggestedFilename(), /^analysis-game-\d{8}-\d{6}\.zip$/);
         assert.equal(await first.failure(), null);
         assert.equal(await visible(page, '#wait'), false);
@@ -332,6 +344,28 @@ const scenarios = {
         await page.check('input[name="route"][value="prompt"]');
         await page.click('#submit');
         await page.locator('#result:not([hidden])').waitFor({ timeout: 60000 });
+    },
+
+    /* An archive that never arrives does not hold the result for ever. */
+    async stalled(page) {
+        // The clock of the page is driven from here: two minutes pass
+        // in a moment.
+        await page.clock.install();
+        await page.route('**/download.php*', () => {
+            // Never answered.
+        });
+        await page.goto(site + '/index.php');
+        await page.fill('#pgn', GAME);
+        await page.click('#submit');
+        await untilResult(page);
+        assert.equal(await page.isDisabled('#another'), true);
+        assert.equal(await page.textContent('#download'), 'Fetching the archive...');
+
+        await page.clock.fastForward(121000);
+        await page.locator('#another:enabled').waitFor();
+        // The link falls back on the server, which still has the archive.
+        assert.match(await page.getAttribute('#download', 'href'), /^download\.php\?id=[0-9a-f]{32}$/);
+        assert.equal(await page.textContent('#download'), 'Download the archive');
     },
 
     /* A closed tab stops its analysis within seconds, a reloaded one not. */

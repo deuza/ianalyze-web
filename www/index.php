@@ -40,6 +40,13 @@ header('X-Content-Type-Options: nosniff');
     <p>Gather what an AI needs to analyze your chess game: opening statistics and Stockfish evaluations.</p>
 </header>
 
+<!-- Without scripts, nothing here works: the form is sent by app.js. -->
+<noscript>
+    <div class="alert" role="alert">
+        <p>This page needs JavaScript: please enable it for this site.</p>
+    </div>
+</noscript>
+
 <!-- A message for the player: a refusal, a busy server, an expired result. -->
 <div class="alert" id="alert" role="alert" hidden>
     <span id="alert-text"></span>

@@ -336,7 +336,7 @@ Corrigé au lot 8 :
 - CHANGELOG réécrit pour la 0.1.0 : une seule section Added, groupée
   par lecteur, comportement final seulement.
 
-Connu, non corrigé, à reprendre après la 0.1.0 :
+Connu, non corrigé à la 0.1.0, corrigé au lot 12 (voir plus bas) :
 
 - Un `status.php` déjà parti au moment de la fermeture peut annuler la
   marque `gone` (fenêtre d'un sondage sur trois secondes) : retour au
@@ -387,6 +387,50 @@ Connu, non corrigé, à reprendre après la 0.1.0 :
   seulement), cible passée de py311 à py313, la seule version essayée
   (bac à sable et VM). ruff ne signale rien de plus sous cette cible.
 
+## Lot 12 (29-30 novembre 2026) : les défauts connus des audits
+
+Fait en autonomie pendant la nuit de l'utilisateur, à sa demande ("tu
+prends les meilleures décisions"), relu par un relecteur indépendant.
+
+- Horloges : le worker ne compare plus une date de fichier à une heure.
+  `_observe` note à chaque ronde si la date de `beat`, `gone` a changé,
+  et compte sur `time.monotonic()` (`news_at`, `gone_at`). Plus de
+  `started_wall`, `_last_news`, `_last_beat` (retirés).
+- Départ et retour : `gone.<id>` est annulée par `back.<id>` si celle-ci
+  n'est pas plus ancienne (deux dates de fichiers, même horloge), ou par
+  un battement vu plus de `min(1 s, leave_grace/2)` après la marque. La
+  page rechargée envoie `status.php?id=...&back=1` jusqu'à la première
+  réponse. Première version sans `back` : écartée, un rechargement était
+  pris pour un départ dès que `leave_grace` passait sous 4 s environ
+  (simulation du relecteur).
+- 429 : `explorer.RATE_LIMIT_SEEN`, rapporté dans les issues `failed` et
+  `interrupted` ; le worker lit l'issue aussi après un arrêt
+  (`_abandon`).
+- nginx : les trois en-têtes viennent de `map`, comme la CSP. Essayé par
+  le relecteur sur nginx 1.24.0 : une variable vide n'envoie pas
+  d'en-tête. Limite dite dans la conf : avec un `error_page` qui renvoie
+  hors de `/ianalyze-web/`, la page d'erreur part sans eux.
+- Page : "Analyze another game" désactivé pendant la prise du zip, prise
+  bornée à 120 s (`AbortController`), avis `<noscript>`.
+- Emplacement tenu par un dossier : déplacé de côté puis effacé.
+- Seconde relecture, sur la marque de retour : rien de bloquant. Une
+  `back` sans `gone` est effacée à la ronde (`_observe`). Test de la
+  limite des 120 s par l'horloge pilotée de Playwright (`page.clock`),
+  vérifié en le faisant échouer sans la limite.
+- Fenêtres résiduelles, acceptées, toutes retombent sur les 180 s :
+  page rechargée puis fermée pendant son tout premier sondage
+  (`back=1` en vol) ; sondage en vol retardé de plus d'une seconde ;
+  départ d'un rechargement arrivé après le retour avec `leave_grace`
+  sous 5 (dit dans la conf d'exemple). Cache avant/arrière du
+  navigateur : la page restaurée ne dit pas `back=1`, seul le battement
+  la sauve ; `no-store` et `beforeunload` l'en tiennent en principe à
+  l'écart, pas essayé.
+- Restent, connus : `_cleanup` compare encore `time.time()` aux dates
+  (fichiers égarés de plus de 60 s, sans effet sur une analyse) ; le
+  rechargement d'un onglet caché et bridé n'est pas essayé dans un vrai
+  navigateur ; nginx 1.26 et l'emplacement PHP sous nginx non rejoués
+  pour ce lot.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
@@ -399,6 +443,7 @@ Connu, non corrigé, à reprendre après la 0.1.0 :
 | `incoming/beat.<id>` | PHP | battement, touché à chaque lecture d'état |
 | `incoming/done.<id>` | PHP | accusé : le résultat est récupéré |
 | `incoming/gone.<id>` | PHP | départ : la page se ferme pendant l'analyse |
+| `incoming/back.<id>` | PHP | retour : la page rechargée le dit (`status.php?back=1`) |
 | `jobs/<id>/state.json` | worker, enfant | état lu par PHP |
 | `jobs/<id>/*.zip`, `*.prompt.txt` | enfant | résultat lu par PHP |
 | `work/<id>/` | worker | entrée de l'enfant, privée |

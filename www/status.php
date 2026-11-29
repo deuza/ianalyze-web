@@ -4,6 +4,8 @@
  * status.php - state of an analysis, and heartbeat of the page.
  *
  * Expected parameter, by GET: id, the identifier given by submit.php.
+ * Optional: back=1, from a page that takes its analysis back after a
+ * reload, which cancels the departure that the reload announced.
  *
  * Each call tells the worker that the page is still there: without news
  * for a while, the worker stops the analysis and erases it.
@@ -39,6 +41,12 @@ if ($state === null) {
 // Only for an analysis that exists: a made-up identifier leaves nothing
 // in the exchange directory.
 iaw_mark('beat', $id);
+
+// A reloaded page says so with its first question: the worker then
+// knows that the departure it was told of a moment ago is cancelled.
+if (iaw_param($_GET, 'back') === '1') {
+    iaw_mark('back', $id);
+}
 
 switch ($state['status']) {
     case 'running':

@@ -137,7 +137,11 @@ class Nginx(unittest.TestCase):
         apache = re.findall(
             r'Header always set Content-Security-Policy "([^"]+)"', APACHE
         )
-        nginx = re.findall(r'~\^/ianalyze-web\(/\|\$\) "([^"]+)";', NGINX)
+        nginx = re.findall(
+            r"map \$uri \$ianalyze_web_csp \{\s+"
+            r'~\^/ianalyze-web\(/\|\$\) "([^"]+)";',
+            NGINX,
+        )
         self.assertEqual(len(nginx), 1)
         self.assertEqual(nginx, apache)
 
@@ -148,7 +152,19 @@ class Nginx(unittest.TestCase):
             ("Referrer-Policy", "no-referrer"),
         ):
             self.assertIn('Header always set %s "%s"' % (name, value), APACHE)
-            self.assertIn('add_header %s "%s" always;' % (name, value), NGINX)
+            # Under nginx the value comes from a map, which only gives
+            # it under /ianalyze-web/: a site that shares the server
+            # block keeps its own headers.
+            found = re.search(
+                r"add_header %s \$(ianalyze_web_\w+) always;" % name, NGINX
+            )
+            assert found is not None
+            self.assertRegex(
+                NGINX,
+                r"map \$uri \$%s \{\s+"
+                r'~\^/ianalyze-web\(/\|\$\) "%s";\s+default "";'
+                % (found.group(1), value),
+            )
 
     def test_only_www_is_served(self) -> None:
         self.assertIn("alias /opt/ianalyze-web/app/www/;", NGINX)

@@ -91,7 +91,10 @@ class Sigterm(CollectionCase):
         output, errors = process.communicate(timeout=30)
         self.assertLess(time.monotonic() - start, 10)
         self.assertEqual(process.returncode, 143)
-        self.assertEqual(json.loads(output), {"status": "interrupted"})
+        self.assertEqual(
+            json.loads(output),
+            {"status": "interrupted", "rate_limited": False},
+        )
         self.assertEqual(errors, "")
         self.assertFalse(self.engine_alive())
         self.assertEqual(self.partial_files(), [])
@@ -108,7 +111,10 @@ class Sigterm(CollectionCase):
         output, errors = process.communicate(timeout=30)
         self.assertLess(time.monotonic() - start, 10)
         self.assertEqual(process.returncode, 143)
-        self.assertEqual(json.loads(output), {"status": "interrupted"})
+        self.assertEqual(
+            json.loads(output),
+            {"status": "interrupted", "rate_limited": False},
+        )
         self.assertEqual(errors, "")
         self.assertEqual(self.partial_files(), [])
         self.assertFalse(self.pid_file.exists() and self.engine_alive())
@@ -120,7 +126,10 @@ class Sigterm(CollectionCase):
         process.send_signal(signal.SIGTERM)
         output, _errors = process.communicate(timeout=30)
         self.assertEqual(process.returncode, 143)
-        self.assertEqual(json.loads(output), {"status": "interrupted"})
+        self.assertEqual(
+            json.loads(output),
+            {"status": "interrupted", "rate_limited": False},
+        )
         self.assertFalse(self.engine_alive())
 
     def test_state_file_and_outcome(self) -> None:

@@ -339,7 +339,7 @@ class Departures(WorkerCase):
         assert job is not None
         mark = self.base / "incoming" / ("gone." + identifier)
         mark.touch()
-        before = job.started_wall - 0.002
+        before = time.time() - 0.5
         os.utime(mark, (before, before))
         worker.step()
         self.assertTrue(mark.exists())
@@ -354,16 +354,105 @@ class Departures(WorkerCase):
         self.until(worker, lambda: self.phase(identifier) == "stockfish")
         mark = self.base / "incoming" / ("gone." + identifier)
         mark.touch()
-        time.sleep(0.05)
-        self.front.beat(identifier)
-        worker.step()
-        self.assertFalse(mark.exists())
-        end = time.monotonic() + 2
+        # A reloaded page asks for news again, and keeps asking.
+        end = time.monotonic() + 2.5
         while time.monotonic() < end:
             self.front.beat(identifier)
             worker.step()
             time.sleep(0.05)
+        self.assertFalse(mark.exists())
         self.assertIsNotNone(worker.current)
+
+    def test_request_on_its_way_when_the_page_left(self) -> None:
+        # The page asked for news, then closed: the request is served
+        # after the mark is left. That heartbeat is not a page that came
+        # back, and the analysis is stopped all the same.
+        worker = self.worker("leave_grace = 2", FAKE_ENGINE_HANG="1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: self.phase(identifier) == "stockfish")
+        mark = self.base / "incoming" / ("gone." + identifier)
+        mark.touch()
+        worker.step()
+        time.sleep(0.05)
+        self.front.beat(identifier)
+        start = time.monotonic()
+        self.until(worker, lambda: worker.current is None, limit=10)
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertFalse(self.engine_alive())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_page_that_says_it_is_back(self) -> None:
+        # A reloaded page says so once, with its first request: that is
+        # enough, even with a delay too short for a second request.
+        worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: self.phase(identifier) == "stockfish")
+        incoming = self.base / "incoming"
+        (incoming / ("gone." + identifier)).touch()
+        worker.step()
+        (incoming / ("back." + identifier)).touch()
+        self.front.beat(identifier)
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:
+            worker.step()
+            time.sleep(0.05)
+        self.assertIsNotNone(worker.current)
+        self.assertEqual(
+            sorted(p.name.split(".")[0] for p in incoming.iterdir()),
+            ["beat", "request"],
+        )
+
+    def test_return_without_a_departure_is_forgotten(self) -> None:
+        worker = self.worker(FAKE_ENGINE_HANG="1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: self.phase(identifier) == "stockfish")
+        back = self.base / "incoming" / ("back." + identifier)
+        back.touch()
+        worker.step()
+        self.assertFalse(back.exists())
+        self.assertIsNotNone(worker.current)
+
+    def test_return_older_than_the_departure_does_not_count(self) -> None:
+        # The page came back from a first reload, then was closed.
+        worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: self.phase(identifier) == "stockfish")
+        incoming = self.base / "incoming"
+        back = incoming / ("back." + identifier)
+        back.touch()
+        before = time.time() - 60
+        os.utime(back, (before, before))
+        (incoming / ("gone." + identifier)).touch()
+        self.until(worker, lambda: worker.current is None, limit=10)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_dates_of_the_files_are_not_read_as_times(self) -> None:
+        # After a step of the system clock, the heartbeats carry dates
+        # that are far from the time of the worker. They are news all the
+        # same: only their change counts.
+        worker = self.worker("heartbeat_timeout = 1", FAKE_ENGINE_HANG="1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        beat = self.base / "incoming" / ("beat." + identifier)
+        end = time.monotonic() + 2.5
+        shift = 0
+        while time.monotonic() < end:
+            shift += 1
+            then = time.time() - 7200 + shift
+            beat.touch()
+            os.utime(beat, (then, then))
+            worker.step()
+            time.sleep(0.05)
+        self.assertIsNotNone(worker.current)
+        # And a heartbeat dated in the future does not keep the analysis
+        # once the page is silent.
+        later = time.time() + 7200
+        os.utime(beat, (later, later))
+        self.until(worker, lambda: worker.current is None, limit=10)
 
     def test_job_timeout(self) -> None:
         worker = self.worker("job_timeout = 1", FAKE_ENGINE_HANG="1")
@@ -466,6 +555,15 @@ class Requests(WorkerCase):
         )
         self.rejected(worker)
 
+    def test_directory_in_the_slot_does_not_hold_it(self) -> None:
+        worker = self.worker()
+        slot = self.base / "incoming" / "request.json"
+        slot.mkdir()
+        (slot / "inside").write_text("x")
+        self.rejected(worker)
+        # The machine serves again.
+        self.assertIsNotNone(self.front.submit())
+
     def test_symbolic_link_is_not_followed(self) -> None:
         worker = self.worker()
         secret = self.tmp / "secret.json"
@@ -535,6 +633,47 @@ class ExplorerRest(WorkerCase):
         )
         self.until(worker, lambda: self.status(third) == "done")
         self.assertEqual(len(FakeExplorer.requests), 4)
+
+    def test_429_heeded_when_the_page_leaves(self) -> None:
+        # The collection does not reach its end: it is stopped during
+        # the engine, after the explorer answered 429. The explorer is
+        # left alone all the same.
+        FakeExplorer.refuse = {1: 429}
+        worker = self.worker(
+            "enabled = yes\npause = 2\nheartbeat_timeout = 1",
+            FAKE_ENGINE_HANG="1",
+        )
+        identifier = self.front.submit()
+        assert identifier is not None
+        end = time.monotonic() + 30
+        while time.monotonic() < end:
+            self.front.beat(identifier)
+            worker.step()
+            if self.phase(identifier) == "stockfish":
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.phase(identifier), "stockfish")
+        self.assertEqual(worker.rest_until, 0.0)
+        self.until(worker, lambda: worker.current is None)
+        self.assertGreater(worker.rest_until, time.monotonic())
+
+    def test_429_heeded_when_the_collection_fails(self) -> None:
+        # What a collection writes when it fails after a 429: read like
+        # any other outcome.
+        worker = self.worker(FAKE_ENGINE_HANG="1")
+        identifier = self.front.submit()
+        assert identifier is not None
+        self.until(worker, lambda: worker.current is not None)
+        job = worker.current
+        assert job is not None and job.outcome is not None
+        assert job.process is not None
+        job.process.terminate()
+        job.process.wait()
+        job.outcome.write_text('{"status": "failed", "rate_limited": true}')
+        self.assertEqual(worker.rest_until, 0.0)
+        self.until(worker, lambda: worker.current is None)
+        self.assertEqual(self.status(identifier), "failed")
+        self.assertGreater(worker.rest_until, time.monotonic())
 
 
 class CommandLine(WorkerCase):

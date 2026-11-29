@@ -11,6 +11,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `docs/TECHNICAL.md` says how to run the browser tests: Node.js,
   Playwright and its Chromium, and the screenshots.
+- A notice for a browser without JavaScript: the page does not work
+  without it, and now says so.
+
+### Changed
+
+- The nginx configuration limits its three hardening headers to
+  `/ianalyze-web/`, like the content security policy: a site that shares
+  the `server` block keeps its own.
+- "Analyze another game" waits for the archive to be in the page.
+
+### Fixed
+
+- A request for news already on its way when the tab was closed could
+  cancel the departure of the page: the analysis then went on until
+  `heartbeat_timeout`. A reloaded page now says that it is back
+  (`status.php?back=1`), and only that, or a heartbeat seen well after
+  the departure, cancels it.
+- The archive that the page fetches is given two minutes: past that,
+  the link falls back on the server instead of waiting for ever.
+- A step of the system clock could stop an analysis in progress, or
+  keep one that nobody waited for: the worker no longer compares the
+  dates of the files with the time.
+- An HTTP 429 of the Lichess explorer was forgotten when the collection
+  failed or was stopped afterwards: the next analysis queried the
+  explorer again.
+- A directory in place of the request held the single slot until the
+  worker was restarted.
 
 ## [0.1.1] - 2026-11-29
 

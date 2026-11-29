@@ -148,7 +148,7 @@ apache2ctl configtest && systemctl reload apache2
 
 [nginx/ianalyze-web.conf](nginx/ianalyze-web.conf) is a whole server
 block, to be adapted: on a server that already has its own, move the
-`map` into the `http` block, and the `add_header` lines and the three
+`map` blocks into the `http` block, and the `add_header` lines and the three
 locations into the existing `server` block. The user that joins the
 group in step 6 is the one of the php-fpm pool, `www-data` on Debian,
 not the one of nginx if they differ: only PHP enters the exchange

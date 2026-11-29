@@ -148,7 +148,7 @@ apache2ctl configtest && systemctl reload apache2
 ### Avec nginx à la place
 
 [nginx/ianalyze-web.conf](nginx/ianalyze-web.conf) est un bloc `server`
-entier, à adapter : sur un serveur qui a déjà le sien, déplacez le `map`
+entier, à adapter : sur un serveur qui a déjà le sien, déplacez les `map`
 dans le bloc `http`, et les lignes `add_header` et les trois `location`
 dans le bloc `server` existant. L'utilisateur qui rejoint le groupe à l'étape 6
 est celui du pool php-fpm, `www-data` chez Debian, et non celui de nginx

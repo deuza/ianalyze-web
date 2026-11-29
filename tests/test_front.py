@@ -291,6 +291,35 @@ class Limits(FrontCase):
         )
         self.assertEqual(code, 403)
 
+    def test_reloaded_page_says_it_is_back(self) -> None:
+        worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
+        _code, answer = self.submit()
+        identifier = answer["id"]
+        self.until(worker, lambda: self.status(identifier) == "running")
+        self.call("/release.php", {"id": identifier})
+        worker.step()
+        # The first question of the reloaded page, and no other.
+        code, state = self.json("/status.php?id=%s&back=1" % identifier)
+        self.assertEqual((code, state["status"]), (200, "running"))
+        end = time.monotonic() + 2.5
+        while time.monotonic() < end:
+            worker.step()
+            time.sleep(0.05)
+        self.assertIsNotNone(worker.current)
+        # Nothing is left of the departure nor of the return.
+        self.assertEqual(
+            sorted(
+                p.name.split(".")[0]
+                for p in (self.base / "incoming").iterdir()
+            ),
+            ["beat", "request"],
+        )
+        # An identifier that names no analysis leaves no mark.
+        self.json("/status.php?id=%s&back=1" % ("f" * 32))
+        self.assertFalse(
+            (self.base / "incoming" / ("back." + "f" * 32)).exists()
+        )
+
     def test_page_that_comes_back_keeps_its_analysis(self) -> None:
         worker = self.worker("leave_grace = 1", FAKE_ENGINE_HANG="1")
         _code, answer = self.submit()
@@ -573,6 +602,12 @@ class Page(FrontCase):
         self.assertIn("claude.ai", folded.group(1))
         # Folded unless the player opens it.
         self.assertNotIn("<details open", page)
+
+    def test_page_says_it_needs_scripts(self) -> None:
+        page = self.call("/index.php")[2].decode("utf-8")
+        self.assertRegex(
+            page, r"(?s)<noscript>.*needs JavaScript.*</noscript>"
+        )
 
     def test_page_only(self) -> None:
         self.assertEqual(self.call("/index.php", {"x": "y"})[0], 405)

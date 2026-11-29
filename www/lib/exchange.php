@@ -12,6 +12,7 @@
  *     incoming/beat.<id>      heartbeat of the page
  *     incoming/done.<id>      the page has fetched the result
  *     incoming/gone.<id>      the page is leaving during the analysis
+ *     incoming/back.<id>      the page is back, after a reload
  *     jobs/<id>/state.json    progress, then outcome
  *     jobs/<id>/*.zip, *.prompt.txt
  *
@@ -307,9 +308,10 @@ function iaw_result_name($name, string $extension): ?string
 
 /**
  * Leaves a mark for the worker in incoming/: the heartbeat of the page,
- * the acknowledgement of the result, or the departure of the page.
+ * the acknowledgement of the result, the departure of the page or its
+ * return.
  *
- * @param string $kind "beat", "done" or "gone".
+ * @param string $kind "beat", "done", "gone" or "back".
  * @param string $id   Checked identifier.
  */
 function iaw_mark(string $kind, string $id): void
