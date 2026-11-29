@@ -5,8 +5,8 @@
 #     sh uninstall.sh [--dry-run] [--purge] [--yes]
 #
 #     --dry-run   shows what would be done, and does nothing
-#     --purge     also removes /etc/ianalyze-web: the settings and the
-#                 Lichess token
+#     --purge     also removes /etc/ianalyze-web, the settings; the
+#                 Lichess token is moved to /root first
 #     --yes       does not ask for a confirmation
 #
 # To be run as root. The worker goes first, its user last: the service
@@ -15,7 +15,9 @@
 #
 # Without --purge, /etc/ianalyze-web is kept, handed over to root alone:
 # the token it holds is not lost by mistake, and is not left readable by
-# a group that no longer exists.
+# a group that no longer exists. With --purge the directory goes, but
+# not the token: it is moved to /root/ianalyze-web.lichess_token, for
+# root alone, to be put back by a new installation or removed by hand.
 #
 # What is not undone, on purpose:
 #
@@ -68,8 +70,21 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 # The script may live in the repository it removes: it does not stay in
-# a directory that is about to go.
+# a directory that is about to go. The shell that started it does, and
+# no script can move it: it is told at the end.
+STARTED_IN=$(pwd 2>/dev/null || true)
 cd /
+
+# Where the token goes with --purge. A token saved earlier is not
+# overwritten: the new one then takes the time in its name, read once so
+# that the plan and the real pass name the same file.
+if [ -e /root/ianalyze-web.lichess_token ] ||
+    [ -L /root/ianalyze-web.lichess_token ]; then
+    SAVED_TOKEN=/root/ianalyze-web.lichess_token.$(date +%Y%m%d-%H%M%S)
+else
+    SAVED_TOKEN=/root/ianalyze-web.lichess_token
+fi
+TOKEN_SAVED=0
 
 # A link there is not what INSTALL.md makes: changing the owner of a
 # link, or removing it, would leave the token where it really is.
@@ -241,6 +256,18 @@ remove_files() {
 remove_settings() {
     if [ -e /etc/ianalyze-web ]; then
         if [ "$PURGE" -eq 1 ]; then
+            # The token is the one thing here that cannot be made again
+            # from the repository: it is moved aside, not destroyed. An
+            # empty file, that of an installation without the explorer,
+            # holds nothing to save.
+            if [ -f /etc/ianalyze-web/lichess_token ] &&
+                [ ! -L /etc/ianalyze-web/lichess_token ] &&
+                [ -s /etc/ianalyze-web/lichess_token ]; then
+                run mv /etc/ianalyze-web/lichess_token "$SAVED_TOKEN"
+                run chown root:root "$SAVED_TOKEN"
+                run chmod 600 "$SAVED_TOKEN"
+                TOKEN_SAVED=1
+            fi
             run rm -rf /etc/ianalyze-web
         else
             # Kept, but for root alone: the user and the group that
@@ -311,6 +338,23 @@ tell_what_stays() {
     fi
 }
 
+# Said at the very end: what the administrator still has to do.
+tell_what_is_left_to_do() {
+    if [ "$TOKEN_SAVED" -eq 1 ]; then
+        echo "The Lichess token is now in $SAVED_TOKEN,"
+        echo "readable by root alone. Put it back at step 4 of INSTALL.md,"
+        echo "or remove it, and revoke it on lichess.org, if it is no"
+        echo "longer needed."
+    fi
+    case "$STARTED_IN" in
+        /opt/ianalyze-web | /opt/ianalyze-web/*)
+            echo "Your shell is still in $STARTED_IN,"
+            echo "which no longer exists. Leave it:"
+            echo "    cd /root"
+            ;;
+    esac
+}
+
 echo "What will be done:"
 TELL_ONLY=1
 plan=$(all_steps)
@@ -354,3 +398,4 @@ if [ "$PURGE" -eq 0 ] && [ -e /etc/ianalyze-web ]; then
     echo "token file: copy the token elsewhere first if you mean to use"
     echo "it again."
 fi
+tell_what_is_left_to_do

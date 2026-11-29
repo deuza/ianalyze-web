@@ -254,19 +254,43 @@ class Uninstall(unittest.TestCase):
         self.assertEqual(self.text.count("all_steps\n"), 1)
         self.assertEqual(self.text.count("plan=$(all_steps)"), 1)
 
+    def test_purge_puts_the_token_aside(self) -> None:
+        # Moved before the directory is removed, to a fixed place or,
+        # when a token is already there, to a dated one: never over it.
+        saved = self.text.index(
+            'run mv /etc/ianalyze-web/lichess_token "$SAVED_TOKEN"'
+        )
+        removed = self.text.index("run rm -rf /etc/ianalyze-web\n")
+        self.assertLess(saved, removed)
+        self.assertIn('run chmod 600 "$SAVED_TOKEN"', self.text)
+        self.assertRegex(
+            self.text,
+            r"SAVED_TOKEN=/root/ianalyze-web\.lichess_token\.\$\(date [^)]+\)\n"
+            r"else\n\s+SAVED_TOKEN=/root/ianalyze-web\.lichess_token\n",
+        )
+        for document in (INSTALL, INSTALL_FR):
+            self.assertIn("/root/ianalyze-web.lichess_token", document)
+
+    def test_it_tells_a_shell_left_in_a_removed_directory(self) -> None:
+        self.assertIn("STARTED_IN=$(pwd", self.text)
+        self.assertRegex(
+            self.text, r"/opt/ianalyze-web \| /opt/ianalyze-web/\*\)"
+        )
+
     def test_nginx_file_of_the_administrator_is_kept(self) -> None:
         self.assertNotIn(
             "rm -f /etc/nginx/sites-available/ianalyze-web.conf", self.text
         )
 
     def test_settings_and_token_only_go_with_purge(self) -> None:
-        guarded = re.search(
-            r'if \[ "\$PURGE" -eq 1 \]; then\s+'
-            r"run rm -rf /etc/ianalyze-web\n",
-            self.text,
-        )
-        self.assertIsNotNone(guarded)
+        # The one removal of /etc/ianalyze-web sits in the branch of
+        # --purge, before its "else".
         self.assertEqual(self.text.count("rm -rf /etc/ianalyze-web"), 1)
+        branch = self.text.index('        if [ "$PURGE" -eq 1 ]; then\n')
+        removal = self.text.index("run rm -rf /etc/ianalyze-web\n")
+        otherwise = self.text.index("        else\n", branch)
+        self.assertLess(branch, removal)
+        self.assertLess(removal, otherwise)
 
     def test_it_asks_or_refuses_before_anything(self) -> None:
         # Both answers come before the root check and before any step:

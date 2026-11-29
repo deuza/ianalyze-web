@@ -219,7 +219,8 @@ sh /opt/ianalyze-web/app/deploy/uninstall.sh
 Ce qu'il laisse, à dessein :
 
 - `/etc/ianalyze-web`, les réglages et le jeton Lichess, remis à root
-  seul ; `--purge` le supprime aussi ;
+  seul. `--purge` le supprime aussi, mais pas le jeton, qui est déplacé
+  dans `/root/ianalyze-web.lichess_token`, pour root seul ;
 - sous nginx, le fichier de `sites-available`, que vous avez adapté ou
   fondu dans un bloc `server` à vous : seul son lien dans
   `sites-enabled` est retiré ;
@@ -230,6 +231,14 @@ Ce qu'il laisse, à dessein :
 `--yes` saute la question. Si le worker tourne sous autre chose que
 systemd, arrêtez-le d'abord : le script refuse de supprimer quoi que ce
 soit sous un worker qui tourne encore.
+
+Une nouvelle installation reprend le jeton que `--purge` a mis de côté,
+à l'étape 4, à la place de l'éditeur : le fichier garde le propriétaire
+et les droits que l'étape vient de lui donner.
+
+```bash
+cat /root/ianalyze-web.lichess_token > /etc/ianalyze-web/lichess_token
+```
 
 ## Facultatif : la suite de tests sur le serveur
 

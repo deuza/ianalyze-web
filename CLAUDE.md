@@ -472,6 +472,27 @@ prends les meilleures décisions"), relu par un relecteur indépendant.
   zip. La VM est à la fois sa prod et son banc d'essai.
 - Code mort laissé en place : à rediscuter avec lui avant la 0.1.2.
 
+## Lot 13b (29 novembre 2026) : uninstall.sh après l'essai sur la VM
+
+- `uninstall.sh --purge` validé par l'utilisateur sur chess.deuza.net,
+  sous systemd 257 : service arrêté et désactivé, conf Apache retirée
+  (`configtest` puis `reload`), `php8.4-fpm` trouvé et redémarré,
+  dossiers et utilisateur partis. Comme prévu, le lien
+  `multi-user.target.wants` et `/run/ianalyze-web` étaient déjà partis
+  avec le service : étapes sautées sans erreur.
+- Deux demandes de l'utilisateur après cet essai. Avec `--purge`, le
+  jeton n'est plus détruit : déplacé dans
+  `/root/ianalyze-web.lichess_token` (0600 root), ou sous un nom daté
+  si ce fichier existe déjà ; un fichier de jeton vide n'est pas sauvé.
+  Et le script dit à la fin si le shell qui l'a lancé est resté dans le
+  dossier supprimé : un script ne peut pas déplacer son shell parent.
+- Malentendu à noter : après la désinstallation, l'utilisateur a cru le
+  dossier `/opt/ianalyze-web/app` "toujours là". C'était son nouveau
+  clone (fichiers datés de l'instant, CLAUDE.md présent donc `dev`),
+  le second `git clone` ayant refusé un dossier non vide.
+- Répété ici avec de faux jetons : `--purge` depuis le clone, jeton déjà
+  sauvé, jeton vide, sans `--purge`.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de

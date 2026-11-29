@@ -220,7 +220,8 @@ sh /opt/ianalyze-web/app/deploy/uninstall.sh
 What it leaves, on purpose:
 
 - `/etc/ianalyze-web`, the settings and the Lichess token, handed over
-  to root alone; `--purge` removes it too;
+  to root alone. `--purge` removes it too, but not the token, which is
+  moved to `/root/ianalyze-web.lichess_token`, for root alone;
 - under nginx, the file in `sites-available`, which you adapted or
   merged into a server block of yours: only its link in `sites-enabled`
   is removed;
@@ -231,6 +232,14 @@ What it leaves, on purpose:
 `--yes` skips the question. If the worker runs under something else than
 systemd, stop it first: the script refuses to remove anything under a
 worker that still runs.
+
+A new installation takes back the token that `--purge` put aside, at
+step 4, in place of the editor: the file keeps the owner and the mode
+that the step just gave it.
+
+```bash
+cat /root/ianalyze-web.lichess_token > /etc/ianalyze-web/lichess_token
+```
 
 ## Optional: the test suite on the server
 

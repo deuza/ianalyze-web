@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without it, and now says so.
 - `deploy/uninstall.sh` undoes the installation, the worker first and
   its user last. It shows what it will do and asks first; `--dry-run` only shows, and the
-  settings and the Lichess token are kept unless `--purge` is given.
+  settings and the Lichess token are kept unless `--purge` is given,
+  which removes the settings and moves the token to `/root`.
 
 ### Changed
 
