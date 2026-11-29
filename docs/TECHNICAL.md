@@ -135,6 +135,8 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 
 **Background tabs.** Browsers slow down the timers of a hidden tab, down to one wake-up per minute in Chrome after five minutes. The default `heartbeat_timeout`, 180 seconds, leaves room for that: a tab left in the background keeps its analysis, and the page says so. Only a tab that is closed, or that the browser puts to sleep altogether, loses it.
 
+**Opening a file.** The file button is not an upload: it has no `name` attribute, and the browser reads the file itself (UTF-8 when its bytes allow it, Windows-1252 otherwise, a byte order mark removed) and puts its text in the area of the game. The server receives the same `pgn` field as for a pasted game, under the same bounds and the same checks: nothing new reaches it. A file larger than the bound of the front is refused in the page.
+
 **Closed tabs.** On `pagehide`, a page that waits for an analysis posts its identifier to `release.php`, which leaves the mark `gone.<id>`. A reload goes through the same event: the page comes back and asks for news within a second, and a heartbeat newer than the mark cancels it. Without one after `leave_grace` seconds, the analysis is stopped and erased. The heartbeats remain the safety net for what sends no signal: a browser that crashes, a network that drops, a machine that goes to sleep.
 
 **The icon** is `favicon.svg`, an emoji drawn by the font of the visitor: the only image of the page, and the reason for `img-src 'self'` in the policy.

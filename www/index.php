@@ -69,6 +69,15 @@ header('X-Content-Type-Options: nosniff');
             <div id="origin-pgn">
                 <textarea name="pgn" id="pgn" rows="9" autocomplete="off" spellcheck="false"
                           placeholder="Paste your game here, in PGN"></textarea>
+                <!--
+                    A file is read by the browser and put in the area
+                    above: it has no name attribute, and is never sent.
+                    The server receives the same field as a pasted game.
+                -->
+                <p class="hint">
+                    <label for="pgn-file">Or open a PGN file:</label>
+                    <input type="file" id="pgn-file" accept=".pgn,.txt,text/plain">
+                </p>
                 <p class="message" id="pgn-message" role="status"></p>
             </div>
             <div id="origin-lichess" hidden>
@@ -166,7 +175,7 @@ header('X-Content-Type-Options: nosniff');
             <h2>What you get</h2>
             <div class="choice choice-column">
                 <label><input type="radio" name="route" value="zip" checked>
-                    An archive and its prompt, for Claude (see below)</label>
+                    <span>An archive and its prompt, for Claude<br><em>(see below)</em></span></label>
                 <label><input type="radio" name="route" value="prompt">
                     A short prompt alone, for any other AI</label>
             </div>

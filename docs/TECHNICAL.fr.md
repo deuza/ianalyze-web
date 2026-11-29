@@ -135,6 +135,8 @@ Trois vues, le formulaire, l'attente et le résultat, une seule visible à la fo
 
 **Onglets en arrière-plan.** Les navigateurs ralentissent les minuteries d'un onglet caché, jusqu'à un réveil par minute dans Chrome au bout de cinq minutes. Le `heartbeat_timeout` par défaut, 180 secondes, laisse de la marge pour cela : un onglet laissé en arrière-plan garde son analyse, et la page le dit. Seul un onglet fermé, ou que le navigateur endort tout à fait, la perd.
 
+**Ouvrir un fichier.** Le bouton de fichier n'est pas un envoi : il n'a pas d'attribut `name`, et c'est le navigateur qui lit le fichier (UTF-8 quand ses octets le permettent, Windows-1252 sinon, marque d'ordre des octets retirée) et place son texte dans la zone de la partie. Le serveur reçoit le même champ `pgn` que pour une partie collée, sous les mêmes bornes et les mêmes contrôles : rien de nouveau ne lui parvient. Un fichier plus gros que la borne du front est refusé dans la page.
+
 **Onglets fermés.** Sur `pagehide`, une page qui attend une analyse envoie son identifiant à `release.php`, qui laisse la marque `gone.<id>`. Un rechargement passe par le même événement : la page revient et redemande des nouvelles dans la seconde, et un battement plus récent que la marque l'annule. Sans battement après `leave_grace` secondes, l'analyse est arrêtée et effacée. Les battements restent le filet pour ce qui n'envoie aucun signal : un navigateur qui plante, un réseau qui tombe, une machine qui s'endort.
 
 **L'icône** est `favicon.svg`, un émoji dessiné par la police du visiteur : la seule image de la page, et la raison du `img-src 'self'` de la politique.

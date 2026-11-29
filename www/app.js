@@ -299,6 +299,49 @@
         return fields;
     }
 
+    /**
+     * Decodes the bytes of a PGN file. UTF-8 when the bytes allow it;
+     * otherwise Windows-1252, the encoding of many older chess programs,
+     * which reads any byte. The server decodes what it receives again.
+     */
+    function decodeGame(bytes) {
+        try {
+            return new window.TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        } catch {
+            return new window.TextDecoder('windows-1252').decode(bytes);
+        }
+    }
+
+    /**
+     * Puts a PGN file chosen by the player in the area of the game, as
+     * if it had been pasted. Nothing is sent here: the file stays in the
+     * browser until the form is submitted, as text.
+     */
+    function openGameFile() {
+        var input = byId('pgn-file');
+        var file = input.files.length > 0 ? input.files[0] : null;
+
+        if (file === null) {
+            return;
+        }
+        // The same file can be chosen again after a correction.
+        input.value = '';
+        closeAlert();
+        if (file.size > Number(form.dataset.pgnMax)) {
+            byId('pgn').value = '';
+            describeGame();
+            setMessage('pgn-message', 'This file is too large to be analyzed here.', 'error');
+            return;
+        }
+        file.arrayBuffer().then(function (bytes) {
+            // A leading byte order mark is not part of the game.
+            byId('pgn').value = decodeGame(bytes).replace(/^\uFEFF/, '');
+            describeGame();
+        }).catch(function () {
+            setMessage('pgn-message', 'This file could not be read.', 'error');
+        });
+    }
+
     function submit(event) {
         var button = byId('submit');
 
@@ -592,6 +635,7 @@
 
     form.addEventListener('submit', submit);
     byId('pgn').addEventListener('input', describeGameSoon);
+    byId('pgn-file').addEventListener('change', openGameFile);
     byId('usernames').addEventListener('input', describeGameSoon);
     byId('forget').addEventListener('click', forgetSettings);
     byId('alert-close').addEventListener('click', closeAlert);

@@ -96,6 +96,10 @@ class Browser(FrontCase):
     def test_wait_reload_and_busy(self) -> None:
         self.play("waiting", FAKE_ENGINE_HANG="1")
 
+    def test_game_opened_from_a_file(self) -> None:
+        self.play("file")
+        self.assertEqual(self.leftovers(), [])
+
     def test_closed_tab_stops_its_analysis(self) -> None:
         self.play("closing", "leave_grace = 2", FAKE_ENGINE_HANG="1")
         self.assertEqual(self.leftovers(), [])

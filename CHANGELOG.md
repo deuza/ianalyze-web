@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A button to open a PGN file instead of pasting the game. The browser
+  reads the file and fills the area of the game; nothing more is sent to
+  the server than for a pasted game.
 - A page that is closed during the wait tells the server
   (`navigator.sendBeacon` on `pagehide`): its analysis is stopped and
   erased `leave_grace` seconds later, 15 by default, instead of after
@@ -17,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The label of the archive route puts "(see below)" on a line of its
+  own, in italics.
 - `release.php` no longer answers 409 while the analysis runs: it takes
   the call as the departure of the page and answers 204.
 - The page no longer asks to keep its tab visible: an analysis goes on

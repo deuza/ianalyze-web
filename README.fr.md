@@ -51,7 +51,7 @@ La page est faite pour un navigateur de bureau. Rien n'est à installer de votre
 
 Deux façons de la donner :
 
-- **Paste a PGN** : une seule partie, aux échecs classiques, depuis la position initiale, en notation anglaise (K, Q, R, B, N). La page la lit aussitôt et la résume en une ligne : `MyUsername - Opponent, *, 5 moves`.
+- **Paste a PGN** : une seule partie, aux échecs classiques, depuis la position initiale, en notation anglaise (K, Q, R, B, N). La page la lit aussitôt et la résume en une ligne : `MyUsername - Opponent, *, 5 moves`. Au lieu de coller, vous pouvez ouvrir un fichier `.pgn` par le bouton placé sous la zone : votre navigateur le lit et y place son texte, comme si vous l'aviez collé.
 - **Lichess game** : son adresse, `https://lichess.org/AbCdEfGh` ou `https://lichess.org/game/AbCdEfGh`, ou son identifiant de 8 caractères. Une adresse qui finit par `/white` ou `/black` dit aussi quel camp vous aviez.
 
 Le résumé sous le PGN est un confort, pas un verdict : le serveur relit la partie, avec des règles plus strictes, et a le dernier mot dans les deux sens. Une partie que la page n'arrive pas à lire peut quand même être envoyée.

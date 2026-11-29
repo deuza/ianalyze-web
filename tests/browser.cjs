@@ -290,6 +290,50 @@ const scenarios = {
         await page.locator('#wait-phase:has-text("Stockfish evaluates")').waitFor({ timeout: 60000 });
     },
 
+    /* A PGN file is read by the browser, and lands in the area. */
+    async file(page) {
+        const requests = [];
+        page.on('request', (request) => requests.push(request.method() + ' ' + request.url()));
+        await page.goto(site + '/index.php');
+        const before = requests.length;
+
+        await page.setInputFiles('#pgn-file', {
+            name: 'game.pgn', mimeType: 'application/x-chess-pgn', buffer: Buffer.from(GAME, 'utf8'),
+        });
+        await page.locator('#pgn-message.success').waitFor();
+        assert.equal(await page.inputValue('#pgn'), GAME);
+        // Choosing a file sends nothing.
+        assert.equal(requests.length, before);
+
+        // An older program wrote this one in Windows-1252, with a mark of
+        // byte order in front of the other: both are read.
+        const named = GAME.replace('MyUsername', 'Ren\u00e9');
+        await page.setInputFiles('#pgn-file', {
+            name: 'latin.pgn', mimeType: 'text/plain', buffer: Buffer.from(named, 'latin1'),
+        });
+        await page.waitForFunction(() => document.getElementById('pgn').value.includes('Ren\u00e9'));
+        await page.setInputFiles('#pgn-file', {
+            name: 'bom.pgn', mimeType: 'text/plain', buffer: Buffer.from('\ufeff' + GAME, 'utf8'),
+        });
+        await page.waitForFunction((game) => document.getElementById('pgn').value === game, GAME);
+
+        // Too large: refused before the journey, and the area is emptied.
+        await page.setInputFiles('#pgn-file', {
+            name: 'huge.pgn', mimeType: 'text/plain', buffer: Buffer.alloc(200001, 0x20),
+        });
+        await page.locator('#pgn-message.error:has-text("too large")').waitFor();
+        assert.equal(await page.inputValue('#pgn'), '');
+
+        // The game opened from a file is analyzed like a pasted one.
+        await page.setInputFiles('#pgn-file', {
+            name: 'game.pgn', mimeType: 'text/plain', buffer: Buffer.from(GAME, 'utf8'),
+        });
+        await page.locator('#pgn-message.success').waitFor();
+        await page.check('input[name="route"][value="prompt"]');
+        await page.click('#submit');
+        await page.locator('#result:not([hidden])').waitFor({ timeout: 60000 });
+    },
+
     /* A closed tab stops its analysis within seconds, a reloaded one not. */
     async closing(page, context) {
         await page.goto(site + '/index.php');

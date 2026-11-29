@@ -134,6 +134,16 @@ Tout répond en JSON sans cache, sauf le zip.
   que si le PGN ne les donne pas ; sans PGN lisible, ou avec une adresse
   Lichess, tout est demandé. Un PGN que chess.js refuse peut quand même
   être envoyé : python-chess fait foi.
+- Bouton "Or open a PGN file" (lot 6e, demande de l'utilisateur) : pas
+  un envoi de fichier. Le champ n'a pas d'attribut `name`, le navigateur
+  lit le fichier (UTF-8 strict, sinon Windows-1252, BOM retiré) et
+  remplit la zone ; le serveur reçoit le même champ `pgn` qu'avant, donc
+  aucune surface nouvelle : ni `$_FILES`, ni multipart. Ce n'est pas
+  chess.js qui protège, c'est le serveur.
+- Fermeture accidentelle : la confirmation existe depuis le lot 4
+  (`beforeunload`, pendant l'attente et tant qu'un résultat n'existe que
+  dans la page). Le navigateur ne dit pas à la page si c'est l'onglet ou
+  tout le navigateur qui se ferme : pas de distinction possible.
 - localStorage (`ianalyze-web.settings`) garde pseudos, niveau, cadence
   habituelle et annotateur, avec un lien pour les oublier.
   sessionStorage (`ianalyze-web.job`) garde l'identifiant de l'analyse
