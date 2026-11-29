@@ -724,6 +724,12 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
   laissait le journal du coeur s'écrire au milieu des points de la
   suite (remarque de l'utilisateur). Il branche maintenant un puits et
   vérifie la ligne. Tests seulement, pas de version.
+- Lot 22, décision de l'utilisateur : ces deux lots vont sur `main`
+  sans tag ni changement de version, sous `[Unreleased]`, parce que la
+  ligne parasite pouvait tromper qui lance la suite. `main` n'est donc
+  plus exactement le commit de `v1.0.0`. INSTALL montre désormais ce
+  que la suite affiche quand tout va bien (sa remarque : la doc ne le
+  disait pas).
 - Idées données pour la suite, non décidées : vérificateur dans la
   page (mon conseil), autres sources que Lichess, file d'attente,
   compteur anonyme, sonde de santé, interface en français.

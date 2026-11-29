@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `deploy/INSTALL.md` shows what the test suite prints when all is
+  well, and what the skipped tests are.
+
+### Fixed
+
+- The test suite wrote a line of the log of a collection among its
+  dots, "Result repeated at the end of the file", which looked like a
+  fault and was none.
+
 ## [1.0.0] - 2026-11-29
 
 The first version whose number commits to something: the application

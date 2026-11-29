@@ -314,3 +314,19 @@ apt install php8.4-cli
 ```bash
 cd /opt/ianalyze-web/app && ../venv/bin/python -m unittest
 ```
+
+It takes about two minutes and prints a line of dots, then its count.
+The last line must read `OK`:
+
+```text
+----------------------------------------------------------------------
+Ran 223 tests in 113.085s
+
+OK (skipped=15)
+```
+
+The number of tests grows with the versions. The tests skipped are
+those of the page in a browser, which need Node.js and Playwright:
+[docs/TECHNICAL.md](../docs/TECHNICAL.md), section 10. Anything else
+than dots and the letter `s` before the count, a line of text or an
+`F`, is worth reporting.
