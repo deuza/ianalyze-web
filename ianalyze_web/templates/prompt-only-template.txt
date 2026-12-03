@@ -32,7 +32,8 @@ never the player.
 #! if OTHER_LANGUAGE
 This prompt is written in English, your answer is not: your comments
 and your review are in {{LANGUAGE}}. The moves keep the English letters of the
-pieces, K Q R B N, and the tags are not translated.
+pieces, K Q R B N, and the tags and the [%eval] commands are not
+translated.
 #! if FORMALITY_CHOSEN
 "You" stands for the {{FORMALITY}},
 if {{LANGUAGE}} has one: keep it everywhere.
@@ -56,11 +57,24 @@ comments between braces after the moves:
 - copy the tags and the moves without changing a single one;
 #! note The comments of the game were neither kept nor dropped by any
 #! note rule, and the [%clk] and [%eval] of a Lichess export, written by
-#! note default, are noise there.
+#! note default, are noise there: the evaluations of the PGN are those of
+#! note the table, in the commands of the bullet that follows.
 - keep the comments already in the game, notes of the player, ahead of
   yours, but leave out the commands that a site adds between brackets,
   [%clk 0:10:00] or [%eval 0.23]; when such a note contradicts the
   table, the table prevails: say so in your own comment;
+#! note Software that draws the evaluation of a game, as a graph or a
+#! note bar, reads these commands, the form of Lichess. No code on this
+#! note route: the LLM copies the figures by hand, so the rule stays
+#! note short. A move that gives mate ("#+0", "#-0") gets none, the
+#! note readers cannot use a mate in zero moves.
+- give each move of the game its evaluation, as the first thing between
+  the braces after it: the figure that the table gives right after that
+  move, without its plus sign, "+0.23" becoming [%eval 0.23], "-1.20"
+  [%eval -1.20] and "#+3" [%eval #3]; copy it, never calculate it. A
+  move with nothing to say gets it alone, { [%eval 0.23] }. A "-", a
+  "#+0" or a "#-0" in the table, and every move of a variation, get
+  none;
 - comment on both sides: the idea of the move, the tactics, the
   strategy and the evaluation of the position;
 #! if LIGHT_COMMENTARY
@@ -74,12 +88,13 @@ comments between braces after the moves:
   saying what should have been played and why;
 - to show a continuation, take it from the table, between parentheses
   and outside the braces:
-  11. Ne4 { your comment } ( 11. dxc5 Bc7 ) 11... dxe4
+  11. Ne4 { [%eval -1.20] your comment } ( 11. dxc5 Bc7 )
+  11... dxe4 { [%eval -1.35] }
 - a variation replaces the move just before it: it starts with the same
   side to move, 11. dxc5 instead of 11. Ne4, and never repeats the
   moves played;
 - write neither a brace in a comment nor a blank line between the
-  moves.
+  moves, and keep each [%eval] command whole, on a single line.
 
 The evaluations in the table come from Stockfish and are authoritative:
 make none up and do not contradict them. The plans and the explanations
@@ -165,7 +180,9 @@ each move played.
 After a weak move come its category, what it loses in centipawns
 against the best move, then this best move, its continuation and its
 evaluation. "mate" instead of the number: the move misses a mate or
-concedes one.
+concedes one. The figure right after a move is its own, the one for its
+[%eval] command; the one at the end of a weak move's line is that of
+the best move.
 A mate is written "#+2", White mates in two moves, or "#-1", Black
 mates in one move. The count reads after the move of the line: "#+0" or
 "#-0", this move gives mate.

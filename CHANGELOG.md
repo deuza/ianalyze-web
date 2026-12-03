@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The annotated PGN carries the evaluation of each move of the main line
+  in an `[%eval]` command, the form of Lichess and of python-chess:
+  `[%eval 0.23]`, `[%eval #3]`. The figures are those of section 3 of
+  the summary, copied. Chess software that draws the evaluation of a
+  game, as a graph or a bar, reads them. The move that gives mate, a
+  null move and the moves of a variation get no command. The commands
+  that a site left in the notes of the player are still dropped. Both
+  prompts ask for it; the archive does not change.
+
 - The language of the analysis: a list in the page, English by default,
   then Arabic, Chinese, Dutch, French, German, Italian, Portuguese,
   Russian and Spanish. The choice is kept in the browser with the other

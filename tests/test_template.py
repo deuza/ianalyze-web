@@ -54,6 +54,50 @@ class Templates(unittest.TestCase):
             render_template(text, conditions, values, "t"), "for White\nyes\n"
         )
 
+    def test_eval_commands(self) -> None:
+        # Both prompts ask for the evaluation of each move as an [%eval]
+        # command, which chess software reads to draw its graph. No line
+        # of a rendered prompt starts with a %, whatever the conditions:
+        # an LLM that copies an example must not learn that form.
+        values = dict.fromkeys(PROMPT_VALUES, "x")
+        cases = [
+            dict.fromkeys(PROMPT_CONDITIONS, False),
+            dict.fromkeys(PROMPT_CONDITIONS, True),
+        ]
+        for name in PROMPT_CONDITIONS:
+            cases.append(dict(cases[0], **{name: True}))
+        for prompt_only in (False, True):
+            path = template_path(prompt_only)
+            template = read_template(path)
+            for conditions in cases:
+                with self.subTest(prompt_only=prompt_only, **conditions):
+                    text = render_template(
+                        template, conditions, values, str(path)
+                    )
+                    self.assertIn("[%eval 0.23]", text)
+                    self.assertIn("[%eval -1.20]", text)
+                    self.assertIn("[%eval #3]", text)
+                    # The move that gives mate and a null move get none.
+                    self.assertIn('"#+0"', text)
+                    self.assertIn('"#-0"', text)
+                    for line in text.split("\n"):
+                        self.assertFalse(line.startswith("%"), line)
+
+    def test_eval_commands_stop_with_the_engine(self) -> None:
+        # With --stockfish-moves, the plies that the engine did not
+        # evaluate get no command: the full prompt says so.
+        path = template_path(False)
+        template = read_template(path)
+        values = dict.fromkeys(PROMPT_VALUES, "x")
+        values["PLIES_EVALUATED"] = "40"
+        sentence = "The engine evaluated only the first 40 plies"
+        for partial in (False, True):
+            conditions = dict.fromkeys(PROMPT_CONDITIONS, False)
+            conditions["PARTIAL_COVERAGE"] = partial
+            text = render_template(template, conditions, values, str(path))
+            self.assertIn("=== EVAL COMMANDS ===", text)
+            self.assertEqual(sentence in text, partial)
+
     def test_full_prompt_names_this_application(self) -> None:
         template = read_template(template_path(False))
         self.assertIn("Prompt produced by ianalyze-web v{{VERSION}}", template)

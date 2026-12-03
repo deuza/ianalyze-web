@@ -847,6 +847,41 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
   une idée n'est pas une demande.
 - Patch livré par-dessus le lot 26, pas encore poussé à ce moment.
 
+## Lot 28 (3 décembre 2026) : commandes [%eval] dans les deux prompts
+
+- Demande de l'utilisateur, pour son fork de Nibbler : les PGN annotés
+  s'y ouvraient sans barre d'évaluation, faute de `[%eval]` (les deux
+  prompts faisaient retirer ces commandes, rien ne les réécrivait). Le
+  patch et sa note de passation viennent d'une autre discussion, sur la
+  base du lot 25 : recalés ici sur le lot 27 (fusion à trois voies, un
+  conflit dans le prompt court, sur la phrase de `OTHER_LANGUAGE`
+  reformulée au lot 26).
+- Règle : chaque coup de la ligne principale porte en tête de son
+  commentaire `[%eval x]`, la colonne Eval de la section 3 sans le signe
+  plus (`#+3` donne `#3`). Aucune pour un coup nul, le coup qui mate
+  (`#+0`, `#-0`), une variante, le commentaire d'avant le coup 1, ni
+  au-delà des plies évalués (`PARTIAL_COVERAGE`). La portée du joueur
+  limite les commentaires, pas les commandes. Les `[%clk]` et `[%eval]`
+  d'un site restent retirés des notes gardées.
+- Contrainte 4 : le seul `%` permis est celui d'une commande, jamais en
+  première colonne. Cas A : chiffres lus par le code dans
+  `evaluations.json` (`played.score`), commande écrite avant
+  `textwrap.fill(75)`, pas de `set_eval` (il ajoute en fin de
+  commentaire, 80 colonnes mesurées dans l'autre discussion), relecture
+  par `node.eval()`.
+- Modèles et tests seulement : ni Python du paquet, ni PHP, ni archive.
+  Deux tests (`test_eval_commands`, `..._stop_with_the_engine`).
+  65 536 rendus de chaque modèle : aucune ligne en `%`, tout en ASCII,
+  ligne la plus longue 72 et 71 (valeurs réduites à "x").
+- Non essayé : un vrai LLM sur aucune des trois routes ; l'affichage
+  dans Nibbler et dans Scid vs PC (on ne sait pas si ce dernier montre
+  la commande dans le texte du commentaire). La copie à la main
+  d'environ 125 nombres (cas B, prompt court) n'a aucun contrôle
+  déterministe : un vérificateur manque.
+- À décider par lui : le même changement dans IAnalyze ; une case du
+  formulaire pour ces commandes ; la doc (TECHNICAL ne parle pas de
+  `%eval`).
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de
