@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the form. In English the prompt does not change; the archive is the
   same in every language.
 
+- Three more choices about the analysis, closed lists too, kept in the
+  browser like the language: how the AI addresses the player, informal
+  or formal, asked for a language other than English; how much
+  commentary, light, standard or detailed; the tone, friendly or
+  direct. Each default leaves the prompt as it was.
+
 - The page says under the game, as soon as it is pasted, that a game
   which is not finished is not analyzed, and does not send it.
 

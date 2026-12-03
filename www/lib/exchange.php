@@ -72,6 +72,9 @@ const IAW_ANSWER_FIELDS = [
     'context',
     'comments',
     'language',
+    'formality',
+    'commentary',
+    'tone',
 ];
 
 /**

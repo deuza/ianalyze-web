@@ -169,12 +169,21 @@ const scenarios = {
         await page.check('input[name="route"][value="prompt"]');
         // English unless told otherwise; the choice reaches the prompt.
         assert.equal(await page.inputValue('#language'), 'en');
+        // English has a single form of address: not asked.
+        assert.equal(await visible(page, '#field-formality'), false);
         await page.selectOption('#language', 'fr');
+        assert.equal(await visible(page, '#field-formality'), true);
+        await page.selectOption('#formality', 'informal');
+        await page.selectOption('#commentary', 'light');
+        await page.selectOption('#tone', 'direct');
         await page.click('#submit');
         await untilResult(page);
         assert.equal(await visible(page, '#download'), false);
         assert.match(await page.inputValue('#prompt'), /1\. e4 e5 2\. Nf3 Nc6/);
         assert.match(await page.inputValue('#prompt'), /detailed, in French, /);
+        assert.match(await page.inputValue('#prompt'), /the informal form of address/);
+        assert.match(await page.inputValue('#prompt'), /comment on few moves/);
+        assert.match(await page.inputValue('#prompt'), /in a direct tone/);
         assert.match(await page.textContent('#result-how'), /no attachment is needed/);
         // Nothing left on the server, and nothing to ask it after a reload.
         await page.waitForFunction(
@@ -281,6 +290,9 @@ const scenarios = {
         await page.fill('#rating', '1450');
         await page.fill('#annotator', 'Model (Maker)');
         await page.selectOption('#language', 'fr');
+        await page.selectOption('#formality', 'formal');
+        await page.selectOption('#commentary', 'detailed');
+        await page.selectOption('#tone', 'direct');
         await page.fill('#goal', 'not kept');
         await page.click('#submit');
         await page.locator('#alert').waitFor({ state: 'visible', timeout: 60000 });
@@ -290,6 +302,10 @@ const scenarios = {
         assert.equal(await page.inputValue('#rating'), '1450');
         assert.equal(await page.inputValue('#annotator'), 'Model (Maker)');
         assert.equal(await page.inputValue('#language'), 'fr');
+        assert.equal(await visible(page, '#field-formality'), true);
+        assert.equal(await page.inputValue('#formality'), 'formal');
+        assert.equal(await page.inputValue('#commentary'), 'detailed');
+        assert.equal(await page.inputValue('#tone'), 'direct');
         assert.equal(await page.inputValue('#goal'), '');
         // "Forget" empties the whole form, not only what was kept.
         await page.fill('#pgn', GAME);
@@ -306,6 +322,9 @@ const scenarios = {
         assert.equal(await visible(page, '#pgn'), true);
         assert.equal(await page.textContent('#pgn-message'), '');
         assert.equal(await page.inputValue('#language'), 'en');
+        assert.equal(await visible(page, '#field-formality'), false);
+        assert.equal(await page.inputValue('#commentary'), 'standard');
+        assert.equal(await page.inputValue('#tone'), 'friendly');
         await page.goto(site + '/index.php');
         assert.equal(await page.inputValue('#usernames'), '');
         // A language kept by the browser that the list no longer

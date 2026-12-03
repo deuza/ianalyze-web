@@ -28,8 +28,10 @@ import chess.pgn
 
 from . import REPOSITORY, VERSION
 from .answers import (
+    COMMENTED_MOVES,
     DEFAULT_ANNOTATOR,
     DEFAULT_LANGUAGE,
+    FORMALITY_WORDS,
     Answers,
     build_context,
     complete_headers,
@@ -552,7 +554,14 @@ def _collect_game(
         # The prompt is written in English: when the analysis is asked
         # for in another language, a few rules need a word more.
         "OTHER_LANGUAGE": answers.language != DEFAULT_LANGUAGE,
+        # The other choices of the player: each default leaves the
+        # prompt as it is without them.
+        "FORMALITY_CHOSEN": bool(answers.formality),
+        "LIGHT_COMMENTARY": answers.commentary == "light",
+        "DETAILED_COMMENTARY": answers.commentary == "detailed",
+        "DIRECT_TONE": answers.tone == "direct",
     }
+    commented, opening_commented = COMMENTED_MOVES[answers.commentary]
     values = {
         "VERSION": VERSION,
         "REPOSITORY": REPOSITORY,
@@ -581,6 +590,11 @@ def _collect_game(
         "FENCE": block_fence(game_text),
         # A name of answers.LANGUAGES, never a text of the player.
         "LANGUAGE": answers.language,
+        # Sentences and figures of answers.py, chosen by a code.
+        "FORMALITY": FORMALITY_WORDS.get(answers.formality, ""),
+        "COMMENTED_MOVES": commented,
+        "OPENING_COMMENTED_MOVES": opening_commented,
+        "TONE": answers.tone,
     }
     prompt = archive.with_name(folder.name + PROMPT_SUFFIX)
     try:

@@ -170,9 +170,14 @@ header('X-Content-Type-Options: nosniff');
                 <input type="text" name="annotator" id="annotator" maxlength="<?= IAW_ANSWER_MAX ?>"
                        autocomplete="off" placeholder="the AI names itself">
             </div>
+        </section>
+
+        <section class="block">
+            <h2>About the analysis</h2>
             <!--
-                A closed list, not a text: the language is the one
-                answer that the prompt gives to the AI as an instruction.
+                Closed lists, not texts: these answers are the ones that
+                the prompt gives to the AI as instructions. Their codes
+                are those of LANGUAGES and CHOICES in answers.py.
             -->
             <div class="field">
                 <label for="language">Language of the analysis</label>
@@ -182,9 +187,32 @@ header('X-Content-Type-Options: nosniff');
 <?php endforeach; ?>
                 </select>
             </div>
+            <div class="field" id="field-formality" hidden>
+                <label for="formality">How the AI addresses you</label>
+                <select name="formality" id="formality">
+                    <option value="">The AI chooses</option>
+                    <option value="informal">Informal: tu, du, t&uacute;</option>
+                    <option value="formal">Formal: vous, Sie, usted</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="commentary">How much commentary</label>
+                <select name="commentary" id="commentary">
+                    <option value="standard">Standard: 15 to 25 moves</option>
+                    <option value="light">Light: 8 to 12 moves</option>
+                    <option value="detailed">Detailed: 25 to 40 moves</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="tone">Tone</label>
+                <select name="tone" id="tone">
+                    <option value="friendly">Friendly</option>
+                    <option value="direct">Direct: nothing is softened</option>
+                </select>
+            </div>
             <p class="hint">
-                These five answers are kept in this browser for your next
-                game, never on the server.
+                Your answers about you and about the analysis are kept in
+                this browser for your next game, never on the server.
                 <button type="button" id="forget" class="link">Forget them and clear the form</button>
             </p>
         </section>

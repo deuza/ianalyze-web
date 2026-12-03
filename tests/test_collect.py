@@ -167,6 +167,90 @@ class Routes(CollectionCase):
                 self.assertNotIn("is in English", prompts["fr"])
                 self.assertNotIn("{{", prompts["fr"])
 
+    def prompt_for(self, name: str, prompt_only: bool, **chosen: str) -> str:
+        out = self.out / name
+        out.mkdir(parents=True)
+        result = collect(
+            self.config(),
+            parse_answers(dict(ANSWERS, **chosen)),
+            out,
+            pgn=GAME,
+            prompt_only=prompt_only,
+        )
+        text = result.prompt.read_text(encoding="utf-8")
+        self.assertNotIn("{{", text)
+        # The name of the archive carries the time.
+        if result.archive is not None:
+            text = text.replace(result.archive.name, "ARCHIVE")
+        return text
+
+    def test_choices_about_the_analysis(self) -> None:
+        for prompt_only in (False, True):
+            with self.subTest(prompt_only=prompt_only):
+                plain = self.prompt_for("plain-%s" % prompt_only, prompt_only)
+                # The defaults, said aloud, change nothing.
+                self.assertEqual(
+                    plain,
+                    self.prompt_for(
+                        "said-%s" % prompt_only,
+                        prompt_only,
+                        formality="",
+                        commentary="standard",
+                        tone="friendly",
+                    ),
+                )
+                self.assertIn("in a friendly tone", plain)
+                self.assertNotIn("Direct means", plain)
+                self.assertNotIn("form of address", plain)
+                # English has a single form of address: the choice is
+                # left out there.
+                self.assertEqual(
+                    plain,
+                    self.prompt_for(
+                        "en-%s" % prompt_only, prompt_only, formality="formal"
+                    ),
+                )
+
+                chosen = self.prompt_for(
+                    "chosen-%s" % prompt_only,
+                    prompt_only,
+                    language="fr",
+                    formality="informal",
+                    commentary="light",
+                    tone="direct",
+                )
+                self.assertIn("in a direct tone", chosen)
+                self.assertNotIn("friendly", chosen)
+                self.assertIn("Direct means that you say plainly", chosen)
+                self.assertIn(
+                    '"You" stands for the informal form of address (tu in '
+                    "French, du in German),",
+                    chosen,
+                )
+                self.assertNotIn("choose it once", chosen)
+                if prompt_only:
+                    self.assertIn("- comment on few moves:", chosen)
+                    self.assertNotIn("- comment on few moves:", plain)
+                else:
+                    self.assertIn("Aim for 8 to 12 commented moves", chosen)
+                    self.assertIn("3 to 5 over the", chosen)
+                    self.assertIn("Aim for 15 to 25 commented moves", plain)
+
+                detailed = self.prompt_for(
+                    "detailed-%s" % prompt_only,
+                    prompt_only,
+                    language="fr",
+                    formality="formal",
+                    commentary="detailed",
+                )
+                self.assertIn("the formal form of address (vous in", detailed)
+                self.assertIn(
+                    "- comment on most of the moves"
+                    if prompt_only
+                    else "Aim for 25 to 40 commented moves",
+                    detailed,
+                )
+
     def test_filled_tags_keep_the_original(self) -> None:
         pgn = GAME.replace(b'[Black "Opponent"]', b'[Black "?"]')
         result = collect(

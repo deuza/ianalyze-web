@@ -8,7 +8,13 @@ import subprocess
 import tempfile
 import unittest
 
-from ianalyze_web.answers import ANSWER_FIELDS, LANGUAGES, MAX_ANSWER
+from ianalyze_web.answers import (
+    ANSWER_FIELDS,
+    CHOICES,
+    COMMENTED_MOVES,
+    LANGUAGES,
+    MAX_ANSWER,
+)
 from ianalyze_web.config import Config, check_config, read_config
 from ianalyze_web.worker import FRONT_PGN_MAX
 
@@ -204,6 +210,31 @@ class TwoSides(unittest.TestCase):
             r"'(\w+)' => '(\w+)'", self.constant("IAW_LANGUAGES")
         )
         self.assertEqual(offered, list(LANGUAGES.items()))
+
+    def test_choices(self) -> None:
+        # The lists of the page carry the codes of the core, in its
+        # order, the default first; and the page promises the figures
+        # that the prompt asks for.
+        page = (TESTS.parent / "www" / "index.php").read_text(encoding="utf-8")
+        for name, codes in CHOICES.items():
+            with self.subTest(name=name):
+                found = re.search(
+                    r'<select name="%s" id="%s">(.*?)</select>' % (name, name),
+                    page,
+                    re.DOTALL,
+                )
+                assert found is not None
+                options = dict(
+                    re.findall(
+                        r'<option value="([a-z]*)">([^<]+)</option>',
+                        found.group(1),
+                    )
+                )
+                self.assertEqual(list(options), list(codes))
+                self.assertEqual(found.group(1).count("<option"), len(codes))
+                if name == "commentary":
+                    for code, (moves, _opening) in COMMENTED_MOVES.items():
+                        self.assertIn(moves, options[code])
 
     def test_bounds(self) -> None:
         self.assertEqual(int(self.constant("IAW_ANSWER_MAX")), MAX_ANSWER)

@@ -59,7 +59,10 @@
     var JOB_KEY = 'ianalyze-web.job';
 
     /** Fields kept from one game to the next. */
-    var SETTINGS_FIELDS = ['usernames', 'rating', 'usual_time_control', 'annotator', 'language'];
+    var SETTINGS_FIELDS = [
+        'usernames', 'rating', 'usual_time_control', 'annotator',
+        'language', 'formality', 'commentary', 'tone'
+    ];
 
     /** Fields sent as they are when they are not empty. */
     var TEXT_FIELDS = SETTINGS_FIELDS.concat([
@@ -202,6 +205,15 @@
         });
     }
 
+    /**
+     * The form of address is only asked for a language other than
+     * English, which has a single one: a question that is not shown is
+     * not sent.
+     */
+    function askFormality() {
+        byId('field-formality').hidden = byId('language').value === 'en';
+    }
+
     /** Forgets the answers kept in the browser, and empties the form. */
     function forgetSettings() {
         store('localStorage', SETTINGS_KEY, null);
@@ -210,6 +222,7 @@
         form.reset();
         closeAlert();
         switchOrigin();
+        askFormality();
     }
 
     // -----------------------------------------------------------------
@@ -679,6 +692,7 @@
         form.reset();
         loadSettings();
         switchOrigin();
+        askFormality();
         backToForm('');
     }
 
@@ -788,6 +802,7 @@
             askWhatIsMissing(shownHeaders);
         });
     });
+    byId('language').addEventListener('change', askFormality);
     byId('forget').addEventListener('click', forgetSettings);
     byId('alert-close').addEventListener('click', closeAlert);
     byId('copy').addEventListener('click', copyPrompt);
@@ -827,6 +842,7 @@
 
     loadSettings();
     switchOrigin();
+    askFormality();
     // chess.js arrives as a module, after this script: the game that the
     // browser kept in the form is read once everything is loaded.
     window.addEventListener('load', describeGame);

@@ -39,6 +39,10 @@ PROMPT_CONDITIONS = (
     "FEW_WEAK_MOVES",
     "NO_WEAK_MOVE",
     "OTHER_LANGUAGE",
+    "FORMALITY_CHOSEN",
+    "LIGHT_COMMENTARY",
+    "DETAILED_COMMENTARY",
+    "DIRECT_TONE",
 )
 PROMPT_VALUES = (
     "VERSION",
@@ -65,6 +69,10 @@ PROMPT_VALUES = (
     "PLAYER_WEAK_MOVES",
     "FENCE",
     "LANGUAGE",
+    "FORMALITY",
+    "COMMENTED_MOVES",
+    "OPENING_COMMENTED_MOVES",
+    "TONE",
 )
 
 #: Number of errors that the short prompt asks for in its review. When

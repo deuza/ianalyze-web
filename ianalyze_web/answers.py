@@ -60,6 +60,37 @@ LANGUAGES = {
 #: language of the prompt itself.
 DEFAULT_LANGUAGE = "English"
 
+#: The other choices of the player about the analysis, closed lists for
+#: the same reason as the language: each one becomes a rule of the
+#: prompt. For each field, the codes that the page sends, the first one
+#: being the default, which leaves the prompt as it was before the
+#: choice existed. The sentences that the prompt receives are below and
+#: in the templates, never in the request.
+CHOICES = {
+    # Form of address, in a language that has two: "" lets the analyst
+    # choose.
+    "formality": ("", "informal", "formal"),
+    # How many moves are commented on.
+    "commentary": ("standard", "light", "detailed"),
+    # Tone of the comments.
+    "tone": ("friendly", "direct"),
+}
+
+#: What the prompt calls a form of address chosen by the player.
+FORMALITY_WORDS = {
+    "informal": "informal form of address (tu in French, du in German)",
+    "formal": "formal form of address (vous in French, Sie in German)",
+}
+
+#: Moves that the full prompt asks to comment on, over the whole game
+#: and over the first fifteen moves, for each amount of commentary. The
+#: weak moves of the engine table are commented on in every case.
+COMMENTED_MOVES = {
+    "light": ("8 to 12", "3 to 5"),
+    "standard": ("15 to 25", "5 to 10"),
+    "detailed": ("25 to 40", "8 to 12"),
+}
+
 #: Characters that a player name cannot contain: the name goes into a PGN tag,
 #: where a quote or a bracket would close it too early, and where a brace
 #: would open a comment in the eyes of a strict reader.
@@ -178,6 +209,9 @@ ANSWER_FIELDS = {
     "context": "Particular context",
     "comments": "Other comments",
     "language": "Language",
+    "formality": "Form of address",
+    "commentary": "Amount of commentary",
+    "tone": "Tone",
 }
 
 #: Fields that go into a tag of the PGN: see FORBIDDEN_NAME_SIGNS.
@@ -220,6 +254,10 @@ class Answers:
     comments: str = ""
     #: Language of the analysis: one of the names of LANGUAGES.
     language: str = DEFAULT_LANGUAGE
+    #: The three choices of CHOICES, each one a code of its list.
+    formality: str = CHOICES["formality"][0]
+    commentary: str = CHOICES["commentary"][0]
+    tone: str = CHOICES["tone"][0]
 
 
 def parse_answers(data: object) -> Answers:
@@ -229,7 +267,8 @@ def parse_answers(data: object) -> Answers:
     `data` is the object decoded from the request: field names and texts.
     An unknown field, a value that is not a text, an answer too long, a
     forbidden sign in a name, an unreadable rating, time control or side,
-    a language that is not on the list raise AnswerError.
+    a language or another choice that is not on its list raise
+    AnswerError.
     """
     if not isinstance(data, dict):
         raise AnswerError(
@@ -321,6 +360,17 @@ def parse_answers(data: object) -> Answers:
                 "Language: one of the languages of the list is expected."
             )
         answers.language = LANGUAGES[code]
+
+    # Same rule for the other choices: a code of the list, or nothing.
+    for name, codes in CHOICES.items():
+        code = texts.get(name, "").casefold()
+        if code:
+            if code not in codes:
+                raise AnswerError(
+                    "%s: one of the choices of the list is expected."
+                    % ANSWER_FIELDS[name]
+                )
+            setattr(answers, name, code)
     return answers
 
 

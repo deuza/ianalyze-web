@@ -80,7 +80,7 @@ Tout répond en JSON sans cache, sauf le zip.
 | `assets/chess-1.4.0.js` | - | chess.js 1.4.0, BSD-2-Clause, le fichier de Staunton |
 
 - Champs de `submit.php` : `pgn` ou `source`, `route` (`zip` ou
-  `prompt`), et les treize champs d'`ANSWER_FIELDS` (`answers.py`). Liste
+  `prompt`), et les seize champs d'`ANSWER_FIELDS` (`answers.py`). Liste
   blanche, chaînes seulement, 255 caractères, PGN borné à 200 000 octets
   (garde large : `max_pgn_bytes` est tenu par le worker). Le fond est
   jugé par le coeur, dont le refus revient par l'état `refused`.
@@ -151,7 +151,7 @@ Tout répond en JSON sans cache, sauf le zip.
   dans la page). Le navigateur ne dit pas à la page si c'est l'onglet ou
   tout le navigateur qui se ferme : pas de distinction possible.
 - localStorage (`ianalyze-web.settings`) garde pseudos, niveau, cadence
-  habituelle, annotateur et langue de l'analyse, avec un lien pour les oublier.
+  habituelle, annotateur, langue, forme d'adresse, quantité et ton, avec un lien pour les oublier.
   sessionStorage (`ianalyze-web.job`) garde l'identifiant de l'analyse
   en cours : un rechargement de la page la reprend.
 - Interrogation toutes les 3 secondes. Chrome ralentit les minuteries
@@ -782,6 +782,37 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
 - Sa seconde phrase ("interagir avec le LLM pour finaliser le PGN")
   n'a pas été précisée : rien de fait là-dessus.
 - Captures refaites (form, result ; wait identique).
+
+## Lot 26 (3 décembre 2026) : trois autres choix fermés
+
+- Sa "seconde phrase" du lot 25 voulait dire : les réglages qu'on
+  trouve partout et qu'on avait oubliés, la langue n'étant que le
+  premier. Pas un dialogue avec un LLM. Retenus par lui sur six
+  proposés : forme d'adresse, quantité de commentaires, ton. Écartés :
+  camps commentés, longueur des variantes, bilan final (`FINAL
+  SUMMARY`, à ne pas confondre avec le PGN annoté : il a cru que je
+  proposais de retirer le PGN).
+- `answers.CHOICES` : `formality` ("", informal, formal), `commentary`
+  (standard, light, detailed), `tone` (friendly, direct) ; le premier
+  code est le défaut. Phrases et chiffres dans `FORMALITY_WORDS` et
+  `COMMENTED_MOVES`. Seize champs dans `ANSWER_FIELDS`.
+- Modèles : conditions `FORMALITY_CHOSEN`, `LIGHT_COMMENTARY`,
+  `DETAILED_COMMENTARY`, `DIRECT_TONE` ; valeurs `FORMALITY`,
+  `COMMENTED_MOVES`, `OPENING_COMMENTED_MOVES`, `TONE`. La forme
+  d'adresse n'existe que sous `OTHER_LANGUAGE` : en anglais elle est
+  ignorée, et la page ne la demande pas (`askFormality`).
+- Défauts : 8192 rendus comparés à ceux du lot 25, identiques, sauf le
+  prompt court hors anglais, dont j'ai reformulé la phrase du lot 25
+  sur la forme d'adresse.
+- Page : bloc "About the analysis" (langue et les trois listes), les
+  huit réponses gardées par le navigateur. Les listes de la page sont
+  écrites dans `index.php` ; `TwoSides.test_choices` les compare à
+  `CHOICES` et aux chiffres de `COMMENTED_MOVES`.
+- Doc : à sa demande, seul le CHANGELOG suit ce lot. README, TECHNICAL
+  (qui disent encore treize réponses, cinq gardées, douze conditions)
+  et les captures de `docs/images/` sont à reprendre dans un lot de
+  doc.
+- Non essayé : un vrai LLM avec ces choix.
 
 ## Dossier d'échange
 
