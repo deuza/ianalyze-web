@@ -113,7 +113,7 @@ Four entry points in `www/`, without a session, a cookie or a database. Everythi
 
 **What `submit.php` checks** is the shape, not the substance:
 
-- an allow list of fields: `pgn` or `source`, `route` (`zip` or `prompt`), and the twelve answers of `ANSWER_FIELDS` in `ianalyze_web/answers.py`. An unknown field refuses the request
+- an allow list of fields: `pgn` or `source`, `route` (`zip` or `prompt`), and the thirteen answers of `ANSWER_FIELDS` in `ianalyze_web/answers.py`. An unknown field refuses the request
 - strings only: `pgn[]=x` makes PHP build an array, which is read as a missing field for the game, and refused for an answer
 - 255 characters per answer, in valid UTF-8, and a PGN of 200 000 bytes at most. This last bound is a wide guard: the real one, `max_pgn_bytes`, is a setting that only the worker reads
 
@@ -133,7 +133,7 @@ Three views, the form, the wait and the result, one visible at a time. No framew
 
 **chess.js** reads the pasted game, gives a summary of it, and tells which questions it leaves open: the side, the names and the time control are only asked when the game does not give them, and a name only once a side is known, read in the tags or chosen: it goes into the tag of that side. It is a comfort and nothing more. It refuses games that the collection reads, a game with comments from another site for example, and accepts some that the collection refuses, a game that starts from a position: the page lets a game it could not read be sent, and the collection decides. One case is smoothed over: a result written twice at the end of the game, as chess-mail.com does, which the usual chess programs read, and the collection too. chess.js reads a copy without the second one; what is sent stays the text given.
 
-**What the browser keeps.** `localStorage` holds the four answers that do not depend on a game, under `ianalyze-web.settings`. `sessionStorage` holds the identifier of the analysis under way, under `ianalyze-web.job`: a reload of the page takes it back. Neither is required.
+**What the browser keeps.** `localStorage` holds the five answers that do not depend on a game, under `ianalyze-web.settings`. `sessionStorage` holds the identifier of the analysis under way, under `ianalyze-web.job`: a reload of the page takes it back. Neither is required.
 
 **Background tabs.** Browsers slow down the timers of a hidden tab, down to one wake-up per minute in Chrome after five minutes. The default `heartbeat_timeout`, 180 seconds, leaves room for that: a tab left in the background keeps its analysis, and the page says so. Only a tab that is closed, or that the browser puts to sleep altogether, loses it.
 
@@ -299,7 +299,9 @@ Of each path of the server, the token file, the catalog and the engine, it only 
 
 ### The prompt templates
 
-`ianalyze_web/templates/prompt-template.txt` gives the prompt that goes with the archive, `prompt-only-template.txt` the short prompt that carries the game and the table of the engine itself. A line that starts with `#!` is a directive, never copied: `#! note` for a remark, `#! if NAME`, `#! else` and `#! end` for a part kept or left out, which may be nested. A value is written between double braces, `{{DEPTH}}`. The templates only know the eleven conditions that they test and the values listed beside them, `PROMPT_CONDITIONS` and `PROMPT_VALUES` in `ianalyze_web/template.py`: an unknown name stops the collection before it starts, and a test checks that no condition is known without being used.
+`ianalyze_web/templates/prompt-template.txt` gives the prompt that goes with the archive, `prompt-only-template.txt` the short prompt that carries the game and the table of the engine itself. A line that starts with `#!` is a directive, never copied: `#! note` for a remark, `#! if NAME`, `#! else` and `#! end` for a part kept or left out, which may be nested. A value is written between double braces, `{{DEPTH}}`. The templates only know the twelve conditions that they test and the values listed beside them, `PROMPT_CONDITIONS` and `PROMPT_VALUES` in `ianalyze_web/template.py`: an unknown name stops the collection before it starts, and a test checks that no condition is known without being used.
+
+**The language of the analysis** is the one answer of the player that the prompt hands to the AI as an instruction: the other answers travel as data, which the prompt tells the AI not to obey. So it is not a free text. The page sends a code of two letters, `parse_answers` looks it up in `LANGUAGES` (`ianalyze_web/answers.py`), and the prompt receives the English name written in that file, never what the request carried: a code that is not on the list refuses the request. The same list is in `www/lib/exchange.php` for the page, and a test compares the two. To add a language, add its line in both. The prompt itself stays in English; for another language it gains a few lines (`OTHER_LANGUAGE`): the form of address, the piece letters, which stay K Q R B N, the tags, which are not translated. In English the prompt is, byte for byte, what it was before the choice existed. The language is written in the prompt alone: the archive of a game is the same in every language.
 
 ## 8. Settings
 

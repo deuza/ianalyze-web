@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from ianalyze_web.answers import ANSWER_FIELDS, MAX_ANSWER
+from ianalyze_web.answers import ANSWER_FIELDS, LANGUAGES, MAX_ANSWER
 from ianalyze_web.config import Config, check_config, read_config
 from ianalyze_web.worker import FRONT_PGN_MAX
 
@@ -196,6 +196,14 @@ class TwoSides(unittest.TestCase):
         for field in fields:
             with self.subTest(field=field):
                 self.assertIn("'%s'" % field, script)
+
+    def test_languages(self) -> None:
+        # Same codes, same names, same order: the page offers what the
+        # core accepts, the default first.
+        offered = re.findall(
+            r"'(\w+)' => '(\w+)'", self.constant("IAW_LANGUAGES")
+        )
+        self.assertEqual(offered, list(LANGUAGES.items()))
 
     def test_bounds(self) -> None:
         self.assertEqual(int(self.constant("IAW_ANSWER_MAX")), MAX_ANSWER)

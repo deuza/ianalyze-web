@@ -68,8 +68,9 @@ All are optional: an empty field keeps its default, shown in grey.
 | Your rating | approximate Elo points, from 100 to 3500 |
 | Your usual time control | `15+10`, `14 days`, `10 moves in 50 days`, `5 days + 36 hours` |
 | Annotator of the final PGN | left empty, the analyst names itself |
+| Language of the analysis | the language the AI writes in, English by default: a list of ten, not a free text |
 
-These four answers do not depend on a game: they are kept in your browser for the next one, never on the server. A link forgets them and clears the form.
+These five answers do not depend on a game: they are kept in your browser for the next one, never on the server. A link forgets them and clears the form.
 
 | About this game | |
 |---|---|

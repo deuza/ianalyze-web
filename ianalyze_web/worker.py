@@ -71,7 +71,7 @@ REQUEST_KEYS = frozenset(
     ("id", "ip", "pgn_base64", "source", "prompt_only", "answers")
 )
 
-#: Room left in a request beside the PGN: the answers, twelve fields of
+#: Room left in a request beside the PGN: the answers, thirteen fields of
 #: 255 characters at most, and the keys.
 REQUEST_MARGIN = 65536
 

@@ -38,6 +38,7 @@ PROMPT_CONDITIONS = (
     "NULL_MOVE",
     "FEW_WEAK_MOVES",
     "NO_WEAK_MOVE",
+    "OTHER_LANGUAGE",
 )
 PROMPT_VALUES = (
     "VERSION",
@@ -63,6 +64,7 @@ PROMPT_VALUES = (
     "PLIES_EVALUATED",
     "PLAYER_WEAK_MOVES",
     "FENCE",
+    "LANGUAGE",
 )
 
 #: Number of errors that the short prompt asks for in its review. When

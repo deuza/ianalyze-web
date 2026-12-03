@@ -71,6 +71,25 @@ const IAW_ANSWER_FIELDS = [
     'goal',
     'context',
     'comments',
+    'language',
+];
+
+/**
+ * Languages offered for the analysis: the code sent, the name shown.
+ * The list of LANGUAGES in answers.py, which alone decides: the page
+ * only offers it. The first one is the default.
+ */
+const IAW_LANGUAGES = [
+    'en' => 'English',
+    'ar' => 'Arabic',
+    'zh' => 'Chinese',
+    'nl' => 'Dutch',
+    'fr' => 'French',
+    'de' => 'German',
+    'it' => 'Italian',
+    'pt' => 'Portuguese',
+    'ru' => 'Russian',
+    'es' => 'Spanish',
 ];
 
 /** Phases that a running analysis reports. */

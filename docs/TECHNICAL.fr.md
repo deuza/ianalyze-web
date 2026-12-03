@@ -113,7 +113,7 @@ Quatre points d'entrée dans `www/`, sans session, sans cookie et sans base de d
 
 **Ce que `submit.php` contrôle**, c'est la forme, pas le fond :
 
-- une liste blanche de champs : `pgn` ou `source`, `route` (`zip` ou `prompt`), et les douze réponses d'`ANSWER_FIELDS` dans `ianalyze_web/answers.py`. Un champ inconnu refuse la demande
+- une liste blanche de champs : `pgn` ou `source`, `route` (`zip` ou `prompt`), et les treize réponses d'`ANSWER_FIELDS` dans `ianalyze_web/answers.py`. Un champ inconnu refuse la demande
 - des chaînes seulement : `pgn[]=x` fait construire un tableau à PHP, qui est lu comme un champ absent pour la partie, et refusé pour une réponse
 - 255 caractères par réponse, en UTF-8 valide, et un PGN de 200 000 octets au plus. Cette dernière borne est une garde large : la vraie, `max_pgn_bytes`, est un réglage que seul le worker lit
 
@@ -133,7 +133,7 @@ Trois vues, le formulaire, l'attente et le résultat, une seule visible à la fo
 
 **chess.js** lit la partie collée, en donne un résumé, et dit quelles questions elle laisse ouvertes : le camp, les noms et la cadence ne sont demandés que si la partie ne les donne pas, et un nom seulement une fois le camp connu, lu dans les balises ou choisi : il va dans la balise de ce camp. C'est un confort et rien de plus. Il refuse des parties que la collecte lit, une partie commentée par un autre site par exemple, et en accepte que la collecte refuse, une partie qui part d'une position : la page laisse envoyer une partie qu'elle n'a pas su lire, et la collecte décide. Un cas est aplani : un résultat écrit deux fois à la fin de la partie, comme le fait chess-mail.com, que les programmes d'échecs usuels lisent, et la collecte aussi. chess.js en lit une copie sans le second ; ce qui est envoyé reste le texte donné.
 
-**Ce que le navigateur garde.** `localStorage` tient les quatre réponses qui ne dépendent pas d'une partie, sous `ianalyze-web.settings`. `sessionStorage` tient l'identifiant de l'analyse en cours, sous `ianalyze-web.job` : un rechargement de la page la reprend. Aucun des deux n'est indispensable.
+**Ce que le navigateur garde.** `localStorage` tient les cinq réponses qui ne dépendent pas d'une partie, sous `ianalyze-web.settings`. `sessionStorage` tient l'identifiant de l'analyse en cours, sous `ianalyze-web.job` : un rechargement de la page la reprend. Aucun des deux n'est indispensable.
 
 **Onglets en arrière-plan.** Les navigateurs ralentissent les minuteries d'un onglet caché, jusqu'à un réveil par minute dans Chrome au bout de cinq minutes. Le `heartbeat_timeout` par défaut, 180 secondes, laisse de la marge pour cela : un onglet laissé en arrière-plan garde son analyse, et la page le dit. Seul un onglet fermé, ou que le navigateur endort tout à fait, la perd.
 
@@ -299,7 +299,9 @@ De chaque chemin du serveur, le fichier du jeton, le catalogue et le moteur, il 
 
 ### Les modèles de prompt
 
-`ianalyze_web/templates/prompt-template.txt` donne le prompt qui accompagne l'archive, `prompt-only-template.txt` le prompt court qui porte lui-même la partie et le tableau du moteur. Une ligne qui commence par `#!` est une directive, jamais copiée : `#! note` pour une remarque, `#! if NOM`, `#! else` et `#! end` pour une partie gardée ou écartée, qui peuvent s'imbriquer. Une valeur s'écrit entre doubles accolades, `{{DEPTH}}`. Les modèles ne connaissent que les onze conditions qu'ils testent et les valeurs listées à côté, `PROMPT_CONDITIONS` et `PROMPT_VALUES` dans `ianalyze_web/template.py` : un nom inconnu arrête la collecte avant qu'elle commence, et un test vérifie qu'aucune condition n'est connue sans être employée.
+`ianalyze_web/templates/prompt-template.txt` donne le prompt qui accompagne l'archive, `prompt-only-template.txt` le prompt court qui porte lui-même la partie et le tableau du moteur. Une ligne qui commence par `#!` est une directive, jamais copiée : `#! note` pour une remarque, `#! if NOM`, `#! else` et `#! end` pour une partie gardée ou écartée, qui peuvent s'imbriquer. Une valeur s'écrit entre doubles accolades, `{{DEPTH}}`. Les modèles ne connaissent que les douze conditions qu'ils testent et les valeurs listées à côté, `PROMPT_CONDITIONS` et `PROMPT_VALUES` dans `ianalyze_web/template.py` : un nom inconnu arrête la collecte avant qu'elle commence, et un test vérifie qu'aucune condition n'est connue sans être employée.
+
+**La langue de l'analyse** est la seule réponse du joueur que le prompt remet à l'IA comme une consigne : les autres réponses voyagent comme des données, auxquelles le prompt dit à l'IA de ne pas obéir. Ce n'est donc pas un texte libre. La page envoie un code de deux lettres, `parse_answers` le cherche dans `LANGUAGES` (`ianalyze_web/answers.py`), et le prompt reçoit le nom anglais écrit dans ce fichier, jamais ce que la demande portait : un code hors de la liste refuse la demande. La même liste est dans `www/lib/exchange.php` pour la page, et un test compare les deux. Pour ajouter une langue, ajoutez sa ligne dans les deux. Le prompt lui-même reste en anglais ; pour une autre langue il gagne quelques lignes (`OTHER_LANGUAGE`) : la forme d'adresse, les lettres des pièces, qui restent K Q R B N, les balises, qui ne sont pas traduites. En anglais le prompt est, à l'octet près, ce qu'il était avant que le choix existe. La langue n'est écrite que dans le prompt : l'archive d'une partie est la même dans toutes les langues.
 
 ## 8. Réglages
 

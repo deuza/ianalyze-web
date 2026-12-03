@@ -167,10 +167,14 @@ const scenarios = {
         await page.goto(site + '/index.php');
         await page.fill('#pgn', GAME);
         await page.check('input[name="route"][value="prompt"]');
+        // English unless told otherwise; the choice reaches the prompt.
+        assert.equal(await page.inputValue('#language'), 'en');
+        await page.selectOption('#language', 'fr');
         await page.click('#submit');
         await untilResult(page);
         assert.equal(await visible(page, '#download'), false);
         assert.match(await page.inputValue('#prompt'), /1\. e4 e5 2\. Nf3 Nc6/);
+        assert.match(await page.inputValue('#prompt'), /detailed, in French, /);
         assert.match(await page.textContent('#result-how'), /no attachment is needed/);
         // Nothing left on the server, and nothing to ask it after a reload.
         await page.waitForFunction(
@@ -276,6 +280,7 @@ const scenarios = {
         await page.fill('#usernames', 'Zoe, zoe2');
         await page.fill('#rating', '1450');
         await page.fill('#annotator', 'Model (Maker)');
+        await page.selectOption('#language', 'fr');
         await page.fill('#goal', 'not kept');
         await page.click('#submit');
         await page.locator('#alert').waitFor({ state: 'visible', timeout: 60000 });
@@ -284,6 +289,7 @@ const scenarios = {
         assert.equal(await page.inputValue('#usernames'), 'Zoe, zoe2');
         assert.equal(await page.inputValue('#rating'), '1450');
         assert.equal(await page.inputValue('#annotator'), 'Model (Maker)');
+        assert.equal(await page.inputValue('#language'), 'fr');
         assert.equal(await page.inputValue('#goal'), '');
         // "Forget" empties the whole form, not only what was kept.
         await page.fill('#pgn', GAME);
@@ -299,8 +305,16 @@ const scenarios = {
         assert.equal(await page.isChecked('input[name="origin"][value="pgn"]'), true);
         assert.equal(await visible(page, '#pgn'), true);
         assert.equal(await page.textContent('#pgn-message'), '');
+        assert.equal(await page.inputValue('#language'), 'en');
         await page.goto(site + '/index.php');
         assert.equal(await page.inputValue('#usernames'), '');
+        // A language kept by the browser that the list no longer
+        // offers: the list goes back to its first choice.
+        await page.evaluate(() => localStorage.setItem(
+            'ianalyze-web.settings', JSON.stringify({ language: 'xx' })
+        ));
+        await page.goto(site + '/index.php');
+        assert.equal(await page.inputValue('#language'), 'en');
     },
 
     /* The wait, with an engine that never answers: progress, reload, busy. */

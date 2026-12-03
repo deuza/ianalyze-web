@@ -36,6 +36,30 @@ CONTEXT_QUESTIONS = (
 #: that much: beyond it, it is text pasted by mistake.
 MAX_ANSWER = 255
 
+#: Languages in which the analysis can be asked for: the code that the
+#: page sends, and the English name that the prompt writes. A closed
+#: list, by design: the language is the one answer that becomes an
+#: instruction to the analyst, and a free text there would let anyone
+#: who fills in the form write into the rules of the prompt. The first
+#: one is the default; the page offers the same list (index.php), a
+#: test compares the two.
+LANGUAGES = {
+    "en": "English",
+    "ar": "Arabic",
+    "zh": "Chinese",
+    "nl": "Dutch",
+    "fr": "French",
+    "de": "German",
+    "it": "Italian",
+    "pt": "Portuguese",
+    "ru": "Russian",
+    "es": "Spanish",
+}
+
+#: Language of the analysis when the player does not choose one, and the
+#: language of the prompt itself.
+DEFAULT_LANGUAGE = "English"
+
 #: Characters that a player name cannot contain: the name goes into a PGN tag,
 #: where a quote or a bracket would close it too early, and where a brace
 #: would open a comment in the eyes of a strict reader.
@@ -153,6 +177,7 @@ ANSWER_FIELDS = {
     "goal": "What you want to understand",
     "context": "Particular context",
     "comments": "Other comments",
+    "language": "Language",
 }
 
 #: Fields that go into a tag of the PGN: see FORBIDDEN_NAME_SIGNS.
@@ -193,6 +218,8 @@ class Answers:
     goal: str = ""
     context: str = ""
     comments: str = ""
+    #: Language of the analysis: one of the names of LANGUAGES.
+    language: str = DEFAULT_LANGUAGE
 
 
 def parse_answers(data: object) -> Answers:
@@ -201,8 +228,8 @@ def parse_answers(data: object) -> Answers:
 
     `data` is the object decoded from the request: field names and texts.
     An unknown field, a value that is not a text, an answer too long, a
-    forbidden sign in a name, an unreadable rating, time control or side
-    raise AnswerError.
+    forbidden sign in a name, an unreadable rating, time control or side,
+    a language that is not on the list raise AnswerError.
     """
     if not isinstance(data, dict):
         raise AnswerError(
@@ -284,6 +311,16 @@ def parse_answers(data: object) -> Answers:
         answers.side = "Black"
     elif choice:
         raise AnswerError("Side: White or Black is expected, or nothing.")
+
+    # The code is looked up, never copied: what reaches the prompt is a
+    # name written in this file, whatever the request carried.
+    code = texts.get("language", "").casefold()
+    if code:
+        if code not in LANGUAGES:
+            raise AnswerError(
+                "Language: one of the languages of the list is expected."
+            )
+        answers.language = LANGUAGES[code]
     return answers
 
 

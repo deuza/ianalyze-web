@@ -68,8 +68,9 @@ Toutes sont facultatives : un champ vide garde sa valeur par défaut, affichée 
 | Your rating | points Elo approximatifs, de 100 à 3500 |
 | Your usual time control | `15+10`, `14 days`, `10 moves in 50 days`, `5 days + 36 hours` |
 | Annotator of the final PGN | laissé vide, l'analyste se nomme lui-même |
+| Language of the analysis | la langue dans laquelle l'IA écrit, l'anglais par défaut : une liste de dix, pas un texte libre |
 
-Ces quatre réponses ne dépendent pas d'une partie : elles sont gardées dans votre navigateur pour la suivante, jamais sur le serveur. Un lien les fait oublier et vide le formulaire.
+Ces cinq réponses ne dépendent pas d'une partie : elles sont gardées dans votre navigateur pour la suivante, jamais sur le serveur. Un lien les fait oublier et vide le formulaire.
 
 | About this game | |
 |---|---|

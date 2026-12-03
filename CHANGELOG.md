@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The language of the analysis: a list in the page, English by default,
+  then Arabic, Chinese, Dutch, French, German, Italian, Portuguese,
+  Russian and Spanish. The choice is kept in the browser with the other
+  answers about the player. It is a closed list and not a free text:
+  the prompt receives a name written in the code, never a text typed in
+  the form. In English the prompt does not change; the archive is the
+  same in every language.
+
 - The page says under the game, as soon as it is pasted, that a game
   which is not finished is not analyzed, and does not send it.
 

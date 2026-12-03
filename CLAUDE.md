@@ -80,7 +80,7 @@ Tout répond en JSON sans cache, sauf le zip.
 | `assets/chess-1.4.0.js` | - | chess.js 1.4.0, BSD-2-Clause, le fichier de Staunton |
 
 - Champs de `submit.php` : `pgn` ou `source`, `route` (`zip` ou
-  `prompt`), et les douze champs d'`ANSWER_FIELDS` (`answers.py`). Liste
+  `prompt`), et les treize champs d'`ANSWER_FIELDS` (`answers.py`). Liste
   blanche, chaînes seulement, 255 caractères, PGN borné à 200 000 octets
   (garde large : `max_pgn_bytes` est tenu par le worker). Le fond est
   jugé par le coeur, dont le refus revient par l'état `refused`.
@@ -151,7 +151,7 @@ Tout répond en JSON sans cache, sauf le zip.
   dans la page). Le navigateur ne dit pas à la page si c'est l'onglet ou
   tout le navigateur qui se ferme : pas de distinction possible.
 - localStorage (`ianalyze-web.settings`) garde pseudos, niveau, cadence
-  habituelle et annotateur, avec un lien pour les oublier.
+  habituelle, annotateur et langue de l'analyse, avec un lien pour les oublier.
   sessionStorage (`ianalyze-web.job`) garde l'identifiant de l'analyse
   en cours : un rechargement de la page la reprend.
 - Interrogation toutes les 3 secondes. Chrome ralentit les minuteries
@@ -755,6 +755,33 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
 - Idées données pour la suite, non décidées : vérificateur dans la
   page (mon conseil), autres sources que Lichess, file d'attente,
   compteur anonyme, sonde de santé, interface en français.
+
+## Lot 25 (3 décembre 2026) : la langue de l'analyse
+
+- Demande de l'utilisateur : il remplaçait "English" par "French" à la
+  main dans le prompt. Un champ libre de consignes a été envisagé puis
+  écarté par lui, pour l'injection : liste fermée d'une dizaine de
+  langues. Ne pas proposer de champ libre qui devienne une consigne.
+- `answers.LANGUAGES` : code de deux lettres vers nom anglais, l'anglais
+  en tête (défaut), puis Arabic, Chinese, Dutch, French, German,
+  Italian, Portuguese, Russian, Spanish (mon choix, à ajuster : une
+  ligne ici et une dans `IAW_LANGUAGES` d'`exchange.php`, un test
+  compare). La page envoie le code, le prompt reçoit le nom écrit dans
+  le code ; un code hors liste est refusé par le coeur.
+- Modèles : valeur `{{LANGUAGE}}`, condition `OTHER_LANGUAGE` qui ajoute
+  quelques lignes (forme d'adresse, lettres des pièces K Q R B N,
+  balises non traduites, "percent"). En anglais le prompt rendu est
+  identique à l'octet : 4096 rendus comparés à ceux de HEAD.
+- La langue n'est que dans le prompt : ni `context.md`, ni
+  `collection.json`. L'archive ne change pas.
+- Gardée dans localStorage avec les quatre autres ; une valeur gardée
+  que la liste n'offre plus retombe sur le premier choix.
+- Non essayé : la réponse d'un vrai LLM dans chaque langue. L'arabe
+  (droite à gauche) et le chinois (lignes de 80 caractères sans
+  espaces) sont les moins sûrs. À l'utilisateur d'essayer le français.
+- Sa seconde phrase ("interagir avec le LLM pour finaliser le PGN")
+  n'a pas été précisée : rien de fait là-dessus.
+- Captures refaites (form, result ; wait identique).
 
 ## Dossier d'échange
 

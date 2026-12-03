@@ -135,6 +135,38 @@ class Routes(CollectionCase):
         self.assertIn("the early queen sortie", prompt)
         self.assertNotIn("{{", prompt)
 
+    def test_language_of_the_analysis(self) -> None:
+        # The language is written in the prompt, and nowhere else: the
+        # archive of a game is the same in every language.
+        asked = "This prompt is written in English, your answer is not"
+        for prompt_only in (False, True):
+            with self.subTest(prompt_only=prompt_only):
+                prompts = {}
+                for code in ("", "en", "fr"):
+                    out = self.out / ("%s-%s" % (prompt_only, code))
+                    out.mkdir(parents=True)
+                    result = collect(
+                        self.config(),
+                        parse_answers(dict(ANSWERS, language=code)),
+                        out,
+                        pgn=GAME,
+                        prompt_only=prompt_only,
+                    )
+                    text = result.prompt.read_text(encoding="utf-8")
+                    # The name of the archive carries the time.
+                    if result.archive is not None:
+                        text = text.replace(result.archive.name, "ARCHIVE")
+                    prompts[code] = text
+                self.assertEqual(prompts[""], prompts["en"])
+                self.assertIn("detailed, in English, ", prompts["en"])
+                self.assertNotIn(asked, prompts["en"])
+                self.assertNotIn("French", prompts["en"])
+                self.assertIn("detailed, in French, ", prompts["fr"])
+                self.assertIn(asked, prompts["fr"])
+                self.assertNotIn("detailed, in English", prompts["fr"])
+                self.assertNotIn("is in English", prompts["fr"])
+                self.assertNotIn("{{", prompts["fr"])
+
     def test_filled_tags_keep_the_original(self) -> None:
         pgn = GAME.replace(b'[Black "Opponent"]', b'[Black "?"]')
         result = collect(

@@ -29,6 +29,7 @@ import chess.pgn
 from . import REPOSITORY, VERSION
 from .answers import (
     DEFAULT_ANNOTATOR,
+    DEFAULT_LANGUAGE,
     Answers,
     build_context,
     complete_headers,
@@ -548,6 +549,9 @@ def _collect_game(
         # Without a single weak move, "Keep to those" makes no sense:
         # both templates have a sentence for this case.
         "NO_WEAK_MOVE": weak == 0,
+        # The prompt is written in English: when the analysis is asked
+        # for in another language, a few rules need a word more.
+        "OTHER_LANGUAGE": answers.language != DEFAULT_LANGUAGE,
     }
     values = {
         "VERSION": VERSION,
@@ -575,6 +579,8 @@ def _collect_game(
         "PLIES_EVALUATED": str(evaluated),
         "PLAYER_WEAK_MOVES": "unknown" if weak is None else str(weak),
         "FENCE": block_fence(game_text),
+        # A name of answers.LANGUAGES, never a text of the player.
+        "LANGUAGE": answers.language,
     }
     prompt = archive.with_name(folder.name + PROMPT_SUFFIX)
     try:

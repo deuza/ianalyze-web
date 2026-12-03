@@ -59,7 +59,7 @@
     var JOB_KEY = 'ianalyze-web.job';
 
     /** Fields kept from one game to the next. */
-    var SETTINGS_FIELDS = ['usernames', 'rating', 'usual_time_control', 'annotator'];
+    var SETTINGS_FIELDS = ['usernames', 'rating', 'usual_time_control', 'annotator', 'language'];
 
     /** Fields sent as they are when they are not empty. */
     var TEXT_FIELDS = SETTINGS_FIELDS.concat([
@@ -189,8 +189,15 @@
             return;
         }
         SETTINGS_FIELDS.forEach(function (name) {
+            var node = byId(name);
             if (typeof settings[name] === 'string') {
-                byId(name).value = settings[name];
+                node.value = settings[name];
+                // A list keeps nothing selected when it is given a value
+                // it does not offer, a language since removed: back to
+                // its first choice.
+                if (node.tagName === 'SELECT' && node.selectedIndex < 0) {
+                    node.selectedIndex = 0;
+                }
             }
         });
     }

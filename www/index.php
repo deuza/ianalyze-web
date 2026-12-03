@@ -170,8 +170,20 @@ header('X-Content-Type-Options: nosniff');
                 <input type="text" name="annotator" id="annotator" maxlength="<?= IAW_ANSWER_MAX ?>"
                        autocomplete="off" placeholder="the AI names itself">
             </div>
+            <!--
+                A closed list, not a text: the language is the one
+                answer that the prompt gives to the AI as an instruction.
+            -->
+            <div class="field">
+                <label for="language">Language of the analysis</label>
+                <select name="language" id="language">
+<?php foreach (IAW_LANGUAGES as $code => $name) : ?>
+                    <option value="<?= $code ?>"><?= $name ?></option>
+<?php endforeach; ?>
+                </select>
+            </div>
             <p class="hint">
-                These four answers are kept in this browser for your next
+                These five answers are kept in this browser for your next
                 game, never on the server.
                 <button type="button" id="forget" class="link">Forget them and clear the form</button>
             </p>
