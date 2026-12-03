@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- For a game of Lichess the page no longer asks what Lichess gives: the
+  names of the players, their ratings and the time control of the
+  game. The side is not asked either when a username is given or when
+  the address ends with `/white` or `/black`.
+
 - A game that is not finished is refused, pasted or fetched from
   Lichess: the page is there to learn from a complete game. A game is
   finished when its result is `1-0`, `0-1` or `1/2-1/2`, in its Result

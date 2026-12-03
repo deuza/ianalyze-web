@@ -271,6 +271,32 @@ const scenarios = {
         await page.check('input[name="origin"][value="lichess"]');
         assert.equal(await visible(page, '#origin-pgn'), false);
         assert.equal(await visible(page, '#source'), true);
+        // Lichess gives the names, the ratings and the time control:
+        // never asked, whatever the side. The side is asked unless a
+        // username or the address tells it.
+        await page.locator('#field-side').waitFor({ state: 'hidden' });
+        await page.fill('#usernames', '');
+        await page.locator('#field-side').waitFor({ state: 'visible' });
+        await page.check('input[name="side"][value="white"]');
+        for (const field of ['player-name', 'opponent-name', 'game-time-control', 'rating']) {
+            assert.equal(await visible(page, '#field-' + field), false, field);
+        }
+        // The rating is asked again for a pasted game.
+        await page.check('input[name="origin"][value="pgn"]');
+        await page.locator('#field-rating').waitFor({ state: 'visible' });
+        await page.check('input[name="origin"][value="lichess"]');
+        await page.locator('#field-rating').waitFor({ state: 'hidden' });
+        await page.check('input[name="side"][value=""]');
+        await page.fill('#source', 'AbCdEfGh');
+        assert.equal(await visible(page, '#field-side'), true);
+        await page.fill('#source', 'https://lichess.org/game/AbCdEfGh/white#0');
+        await page.locator('#field-side').waitFor({ state: 'hidden' });
+        await page.fill('#source', 'https://lichess.org/AbCdEfGh/BLACK');
+        await page.waitForTimeout(500);
+        assert.equal(await visible(page, '#field-side'), false);
+        await page.fill('#source', 'https://lichess.org/AbCdEfGh');
+        await page.locator('#field-side').waitFor({ state: 'visible' });
+        await page.fill('#source', '');
         assert.equal(await visible(page, '#field-side'), true);
         await page.click('#submit');
         assert.equal(

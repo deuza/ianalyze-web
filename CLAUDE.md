@@ -814,6 +814,39 @@ Demandes de l'utilisateur après le lot 17 (poussé : `a2c4d2d`).
   doc.
 - Non essayé : un vrai LLM avec ces choix.
 
+## Lot 27 (3 décembre 2026) : Lichess, moins de questions
+
+- Remarque de l'utilisateur : avec une adresse Lichess la page posait
+  toutes les questions, alors que la partie les renseigne. La page n'a
+  jamais lu une partie Lichess (CSP `connect-src 'self'`, le serveur
+  télécharge à l'analyse) et ne le fait toujours pas.
+- Relevé du jour sur sa partie `Pn6sS0lU`, export public sans jeton :
+  Event, Site, Date, Round, White, Black, Result, GameId, UTCDate,
+  UTCTime, WhiteElo, BlackElo, WhiteRatingDiff, BlackRatingDiff,
+  Variant, TimeControl, ECO, Opening, Termination.
+- Règle donnée par l'utilisateur : "tout ce qui est connu dans les
+  sources de Lichess n'est pas à demander". Avec l'origine Lichess,
+  `askWhatIsMissing` cache noms, cadence de la partie et niveau
+  (`#field-rating` : l'Elo de la balise sert, la valeur gardée par le
+  navigateur n'est pas envoyée). Le camp est caché si un pseudo est
+  donné ou si l'adresse finit par `/white` ou `/black`
+  (`SIDE_IN_ADDRESS`, la règle de `side_in_address`). Une question
+  cachée n'est pas envoyée.
+- Limite acceptée : la page ne lit pas la partie, un pseudo absent de
+  la partie laisse le camp inconnu sans qu'elle le voie.
+- Relevés du jour sur l'export public (compte `thibault`) :
+  correspondance `Zc4deC1n`, `TimeControl "14 days per move"`, cité tel
+  quel par le coeur (`time_control_from_tag` ne le lit pas) ; anonyme
+  `lNYjP0NR`, `White "Anonymous"`, `WhiteElo "?"`, d'où un niveau
+  "unspecified". Un joueur anonyme ne donne son camp que par l'adresse
+  ou la question.
+- Écarté par lui : écrire les pièces en lettres françaises dans la
+  prose des commentaires. Le PGN reste en SAN anglais partout ; c'est
+  le lecteur (Scid vs PC) qui traduit la liste des coups.
+- Le coder avant son feu vert était une erreur : une phrase qui décrit
+  une idée n'est pas une demande.
+- Patch livré par-dessus le lot 26, pas encore poussé à ce moment.
+
 ## Dossier d'échange
 
 `/run/ianalyze-web/` par défaut (`exchange_dir`), décrit en tête de

@@ -90,7 +90,10 @@ header('X-Content-Type-Options: nosniff');
                 <input type="text" name="source" id="source" autocomplete="off" spellcheck="false"
                        maxlength="<?= IAW_ANSWER_MAX ?>"
                        placeholder="https://lichess.org/AbCdEfGh">
-                <p class="hint">The address of the game, or its identifier of 8 or 12 characters.</p>
+                <p class="hint">
+                    The address of the game, or its identifier of 8 or 12 characters.
+                    Lichess gives the names, the ratings and the time control: they are not asked.
+                </p>
             </div>
         </section>
 
@@ -154,7 +157,7 @@ header('X-Content-Type-Options: nosniff');
                        autocomplete="off" placeholder="MyUsername, OtherUsername">
                 <p class="hint">Separated by commas. They tell which side you played.</p>
             </div>
-            <div class="field">
+            <div class="field" id="field-rating">
                 <label for="rating">Your rating, in approximate Elo points</label>
                 <input type="text" name="rating" id="rating" maxlength="4" inputmode="numeric"
                        autocomplete="off" placeholder="unknown">

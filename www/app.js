@@ -261,6 +261,12 @@
     }
 
     /**
+     * End of a Lichess address seen from one side, /white or /black
+     * before any query or fragment: the server reads the side there.
+     */
+    var SIDE_IN_ADDRESS = /^https?:\/\/[^?#]*\/(white|black)\/?(?:[?#].*)?$/i;
+
+    /**
      * Shows the questions that the game leaves open. Without a game that
      * could be read, all of them are asked: the server will sort it out.
      *
@@ -284,6 +290,23 @@
             && form.elements.side.value === '';
 
         shownHeaders = headers;
+        if (origin() === 'lichess') {
+            // A game of Lichess comes with the names of both players,
+            // their ratings and its time control: nothing to ask. The
+            // side is read by the server in the tags when a username
+            // is given, or in the address when it ends with /white or
+            // /black; otherwise it is asked. The page never reads the
+            // game: a username that is not in it leaves the side
+            // unknown, and so does an anonymous player.
+            byId('field-side').hidden = usernames.length > 0
+                || SIDE_IN_ADDRESS.test(byId('source').value.trim());
+            byId('field-player-name').hidden = true;
+            byId('field-opponent-name').hidden = true;
+            byId('field-game-time-control').hidden = true;
+            byId('field-rating').hidden = true;
+            return;
+        }
+        byId('field-rating').hidden = false;
         byId('field-side').hidden = sideKnown;
         byId('field-player-name').hidden = headers !== null
             && (sideKnown || usernames.length > 0 || bothNamed || noSide);
@@ -796,6 +819,7 @@
     byId('pgn').addEventListener('input', describeGameSoon);
     byId('pgn-file').addEventListener('change', openGameFile);
     byId('usernames').addEventListener('input', describeGameSoon);
+    byId('source').addEventListener('input', describeGameSoon);
     // Choosing a side brings the name fields, which need one.
     Array.prototype.forEach.call(form.elements.side, function (radio) {
         radio.addEventListener('change', function () {
